@@ -11,7 +11,7 @@ Its active scope is limited to constructions that directly represent or test geo
 - the exact 157-position Public Gonol carrier;
 - the directed lifted carrier and its 360° visible / 720° complete return;
 - exact framed Möbius motion;
-- Möbius vesica and Seed-of-Life constructions and certificates;
+- Möbius vesica and Seed-of-Life constructions and certificates, plus a nonselecting [exact center-projection continuation candidate](docs/mobius-seed-projection-continuation.md);
 - candidate exact finite modular-action orbit and circle geometry;
 - candidate exact visible-circle continuum wave / gonal boundary traces;
 - candidate exact multiplicative scale actions and monomial-invariant kernels;
