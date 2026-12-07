@@ -213,6 +213,17 @@ The full derivation and nonclaims are in `docs/modular-orbit-wave-trace.md`.
 
 This trace is exact on the visible 360° boundary. It is **not yet** the complete native Möbius state; the frame-bearing lift required for 720° local return remains `hmmm`.
 
+## Unicursal arity-shape candidate
+
+[Regular unicursal shapes](docs/UNICURSAL_SHAPES.md) construct every
+single-cycle constant-stride polygon or star on a declared carrier, using
+exact circle bearings and a separate intrinsic equidistant field. The
+standard coupling scale is one half of the parent reference radius;
+positive exact rational factors can also be smaller or much larger.
+Reverse walks, closure and carrier identity replay without conflating
+planar chord length with intrinsic distance. This is a scoped geometric
+candidate, not a language, chemistry, or complete native-state law.
+
 ## Geometry modules
 
 The active package also retains the Möbius vesica/seed family and the `prime_*` topological geometry family. Generated geometry certificates remain evidence; semantic receipts do not.
