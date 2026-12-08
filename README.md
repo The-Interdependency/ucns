@@ -1,5 +1,7 @@
 # UCNS
 
+This repository is being rebuilt from spec; the previous contents are in archive/.
+
 <p align="center">
   <img src="docs/ucns-geometry-repository.svg" alt="UCNS — Geometry Repository" width="100%">
 </p>
