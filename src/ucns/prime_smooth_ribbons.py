@@ -11,10 +11,10 @@
 #   network_boundary: none
 #   user_data_boundary: none
 #   admin_only: false
-#   tests: tests/test_prime_smooth_ribbons.py
+#   tests: checks/check_prime_smooth_ribbons.py
 #   rollout: P7 first, P5 same-protocol comparison second; selection effect none; does not alter prior phase or lift receipts
 #   rollback: remove this module, its test, documentation, generated certificate, and generated meshes
-#   requires: ucns_prime_phase_lift_p7_p5
+#   requires: ucns_prime_phase_lift_p7_p5 (centers from prime_primitives.ring_centers; minimal rebuild approved by Erin 2026-12-08)
 #   since: 2026-08-11
 #   unresolved: formal interval or proof-assistant replay, whole-link ambient isotopy, higher-order link invariants, boundary-link invariants, spectral operator, prime-power law, zeta correspondence
 # === END MODULE_BUILD ===
@@ -99,7 +99,7 @@ from pathlib import Path
 from typing import Mapping, Sequence
 
 from .prime_phase_lift import build_prime_five_phase_lift, build_prime_seven_phase_lift
-from .prime_phase_lift_data import P5_CENTERS, P7_CENTERS
+from .prime_primitives import ring_centers
 from .prime_phase_lift_model import HALF_WIDTH, PrimePhaseLiftCandidate
 
 SCHEMA_ID = "ucns.prime-smooth-ribbons"
@@ -280,7 +280,9 @@ class SmoothPrimeRibbon:
         return next(item for item in self.fields if item.carrier == carrier)
 
     def centers(self) -> Mapping[str, tuple[float, float]]:
-        return P7_CENTERS if self.prime == 7 else P5_CENTERS
+        """Binary64 rendering of the exact prime_primitives.ring_centers."""
+        return {label: tuple(float(v.a) + float(v.b) * math.sqrt(3) for v in point)
+                for label, point in ring_centers(self.prime - 1).items()}
 
     def lift(self, carrier: str, turn: int | float | Fraction) -> float:
         return self.field(carrier).evaluate(turn)
