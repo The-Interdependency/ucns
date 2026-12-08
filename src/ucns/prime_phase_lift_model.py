@@ -11,10 +11,10 @@
 #   network_boundary: none
 #   user_data_boundary: none
 #   admin_only: false
-#   tests: tests/test_prime_phase_lift.py
+#   tests: checks/check_prime_phase_lift_model.py
 #   rollout: typed research model; projected coincidence remains distinct from physical contact
 #   rollback: remove with the complete prime phase-and-lift witness
-#   requires: ucns_prime_phase_lift_data, ucns_prime_primitives_p7_p5
+#   requires: ucns_prime_primitives_p7_p5 (centers from prime_primitives.ring_centers; minimal rebuild approved by Erin 2026-12-08)
 #   since: 2026-08-11
 #   unresolved: smooth lift replacement, whole-ribbon disjointness, tangent regularization, ambient isotopy
 # === END MODULE_BUILD ===
@@ -44,8 +44,7 @@ import itertools
 import math
 from typing import Sequence
 
-from .prime_phase_lift_data import P5_CENTERS, P7_CENTERS
-from .prime_primitives import PrimePrimitive, cycle_rank
+from .prime_primitives import PrimePrimitive, QSqrt3, cycle_rank, ring_centers
 
 SCHEMA_ID = "ucns.prime-phase-lift"
 SCHEMA_VERSION = "0.1.0"
@@ -68,6 +67,11 @@ def _text(value: Fraction) -> str:
 
 def _mod1(value: Fraction) -> Fraction:
     return value % 1
+
+
+def _float(value: QSqrt3) -> float:
+    """Binary64 rendering of an exact Q(sqrt3) center coordinate."""
+    return float(value.a) + float(value.b) * math.sqrt(3)
 
 
 def _outer(carrier: str) -> int:
@@ -187,7 +191,7 @@ class PrimePhaseLiftCandidate:
         raise AssertionError("periodic interpolation failed")
 
     def centerline_point(self, carrier: str, turn: Fraction) -> tuple[float, float, float]:
-        cx, cy = (P7_CENTERS if self.prime == 7 else P5_CENTERS)[carrier]
+        cx, cy = (_float(v) for v in ring_centers(self.prime - 1)[carrier])
         angle = math.tau * float(turn)
         return cx + math.cos(angle), cy + math.sin(angle), float(self.lift(carrier, turn))
 
