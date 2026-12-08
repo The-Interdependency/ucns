@@ -28,9 +28,9 @@ Batch 3, prime-arity family (2026-12-08):
 
 - `src/ucns/prime_primitives.py`: was FAILED (geometry stored as labels). REBUILT from docs/UCNS_PRIME_PRIMITIVES.md with Erin's approval (2026-12-08) and returned to src/ in 61fe2b8. The archived copy was replaced; the original is at c28141a.
 - `src/ucns/prime_phase_lift_data.py`: FAILED: no reproducing construction (Erin ruling 2026-12-08, "reproducibility!"). These are frozen literal turn, residue, generator and float-center ledgers. The turns happen to match the geometry, but residues and generators have no producing construction or spec. Header added by erinepshovel-code in 2914af9. Not to be rebuilt.
-- `src/ucns/prime_phase_lift_model.py`: BLOCKED (imports prime_primitives and prime_phase_lift_data).
-- `src/ucns/prime_phase_lift.py`: BLOCKED (imports prime_primitives, data and model).
-- `src/ucns/prime_smooth_ribbons.py`: BLOCKED (imports prime_phase_lift, data and model).
+- `src/ucns/prime_phase_lift_model.py`: BLOCKED (re-run after the rebuild, 2026-12-08). prime_primitives is restored, but the model imports `P5_CENTERS`, `P7_CENTERS` from prime_phase_lift_data (FAILED). Those centers are exactly reproduced by `prime_primitives.ring_centers`, but using them would mean editing the import, which is a rebuild and not approved.
+- `src/ucns/prime_phase_lift.py`: BLOCKED (re-run 2026-12-08). It imports turns, carrier residues and node generators from prime_phase_lift_data (FAILED), plus prime_phase_lift_model (BLOCKED). Probe: all three ledgers can be reproduced from the rebuilt primitives. Turns are node angles about each carrier center. Residues are g^i mod p (g=3 for P7, g=2 for P5). Node generators are g^k, where k counts 1/q-turn rotation steps from the lowest-angle member of the node's rotation orbit; this reproduces all 13+13. But that rule is my inference, not a spec, so I asked Erin.
+- `src/ucns/prime_smooth_ribbons.py`: BLOCKED (re-run 2026-12-08). It imports prime_phase_lift_data (FAILED) and prime_phase_lift and its model (BLOCKED).
 - `src/ucns/prime_generic_interval_certificate.py`: BLOCKED (imports prime_exact_milnor_alexander and prime_smooth_ribbons). Its mpfr_interval dependency is restored (bde023d).
 - `src/ucns/prime_independent_phase_milnor.py`: MOVED to `archive/hmmm/prime_independent_phase_milnor.py` (Erin ruling 2026-12-08). It is a compressed zlib/base64 module that runs a 781-line source on import; see archive/hmmm/README.md. It stays unrestored, and it would be BLOCKED anyway (imports phase_lift, model, ribbons and interval_boundaries).
 - `src/ucns/prime_replay_phase_milnor_data.py`: FAILED: no reproducing construction (Erin ruling 2026-12-08). These are frozen receipt numbers whose producing code ("signed research packet") is not in the repo. Not to be rebuilt.
@@ -42,7 +42,7 @@ Batch 3, prime-arity family (2026-12-08):
 - `src/ucns/prime_milnor_invariants.py`: BLOCKED (imports prime_generic_diagram, prime_interval_common and prime_smooth_ribbons).
 - `src/ucns/prime_interval_boundary_links.py`: BLOCKED (imports the interval, diagram, Milnor and ribbon modules).
 - `src/ucns/prime_interval_boundaries.py`: BLOCKED (imports prime_smooth_ribbons, prime_interval_replay and prime_boundary_link_invariants). 950 lines were added by erinepshovel-code in de921dc.
-- `src/ucns/prime_exact_milnor_alexander.py`: BLOCKED (imports prime_phase_lift, the model, the ribbons and prime_independent_phase_milnor). 1492 lines were added by erinepshovel-code in de921dc.
+- `src/ucns/prime_exact_milnor_alexander.py`: BLOCKED. It imports prime_phase_lift, the model and the ribbons (BLOCKED), plus `P7_SPLIT_TRIPLES` from prime_independent_phase_milnor (in archive/hmmm). 1492 lines were added by erinepshovel-code in de921dc.
 - `src/ucns/prime_length4_milnor.py`: BLOCKED (imports prime_exact_milnor_alexander).
 - `src/ucns/prime_symbolic_alexander.py`: BLOCKED (imports prime_exact_milnor_alexander).
 - `src/ucns/prime_determinantal_grobner.py`: BLOCKED (imports prime_symbolic_alexander).
