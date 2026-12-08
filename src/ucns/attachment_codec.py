@@ -12,7 +12,7 @@
 #   network_boundary: none
 #   user_data_boundary: caller source remains in returned records
 #   admin_only: false
-#   tests: tests/test_attachment_stack.py
+#   tests: checks/check_attachment_codec.py
 #   rollout: new schema; old ordinal records retain their old meanings
 #   rollback: remove the explicit new codec API
 #   requires: ucns_attachment_stack
