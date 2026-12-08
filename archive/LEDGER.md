@@ -30,18 +30,18 @@ Batch 3, prime-arity family (2026-12-08):
 - `src/ucns/prime_phase_lift_model.py`: RESTORED with a minimal rebuild (centers now come from prime_primitives.ring_centers; Erin approved 2026-12-08).
 - `src/ucns/prime_phase_lift.py`: RESTORED (its imports, the rebuilt phase_lift_data and the model, are now restored; no code change).
 - `src/ucns/prime_smooth_ribbons.py`: RESTORED with a minimal rebuild (centers now come from prime_primitives.ring_centers; Erin approved 2026-12-08). Note: the module reports the tangent-isotopy clearance but never refuses a non-positive one. The check pins the value at 3/50.
-- `src/ucns/prime_generic_interval_certificate.py`: BLOCKED (imports prime_exact_milnor_alexander and prime_smooth_ribbons). Its mpfr_interval dependency is restored (bde023d).
+- `src/ucns/prime_generic_interval_certificate.py`: BLOCKED (imports prime_exact_milnor_alexander). Its other imports, mpfr_interval and prime_smooth_ribbons, are restored.
 - `src/ucns/prime_independent_phase_milnor.py`: MOVED to `archive/hmmm/prime_independent_phase_milnor.py` (Erin ruling 2026-12-08). It is a compressed zlib/base64 module that runs a 781-line source on import; see archive/hmmm/README.md. It stays unrestored, and it would be BLOCKED anyway (imports phase_lift, model, ribbons and interval_boundaries).
 - `src/ucns/prime_replay_phase_milnor_data.py`: FAILED: no reproducing construction (Erin ruling 2026-12-08). These are frozen receipt numbers whose producing code ("signed research packet") is not in the repo. Not to be rebuilt.
 - `src/ucns/prime_replay_phase_milnor_receipt.py`: FAILED: no reproducing construction (Erin ruling 2026-12-08). `validate_receipt` only compares frozen literals with literals. Not to be rebuilt.
-- `src/ucns/prime_interval_common.py`: BLOCKED (imports prime_smooth_ribbons).
-- `src/ucns/prime_interval_replay.py`: BLOCKED (imports prime_interval_common and prime_smooth_ribbons).
-- `src/ucns/prime_boundary_link_invariants.py`: BLOCKED (imports prime_interval_common and prime_smooth_ribbons).
-- `src/ucns/prime_generic_diagram.py`: BLOCKED (imports prime_interval_common and prime_smooth_ribbons).
-- `src/ucns/prime_milnor_invariants.py`: BLOCKED (imports prime_generic_diagram, prime_interval_common and prime_smooth_ribbons).
-- `src/ucns/prime_interval_boundary_links.py`: BLOCKED (imports the interval, diagram, Milnor and ribbon modules).
-- `src/ucns/prime_interval_boundaries.py`: BLOCKED (imports prime_smooth_ribbons, prime_interval_replay and prime_boundary_link_invariants). 950 lines were added by erinepshovel-code in de921dc.
-- `src/ucns/prime_exact_milnor_alexander.py`: BLOCKED. It imports prime_phase_lift, the model and the ribbons (BLOCKED), plus `P7_SPLIT_TRIPLES` from prime_independent_phase_milnor (in archive/hmmm). 1492 lines were added by erinepshovel-code in de921dc.
+- `src/ucns/prime_interval_common.py`: DEFERRED to the next batch. It is no longer blocked: prime_smooth_ribbons was restored in 4a302e5 (imports prime_smooth_ribbons; a constants/guard helper whose contract says it is witnessed only through the prime_interval_boundary_links facade, so it should be decided together with that facade). Not yet checked.
+- `src/ucns/prime_interval_replay.py`: DEFERRED to the next batch. It is no longer blocked: prime_smooth_ribbons was restored in 4a302e5 (imports prime_interval_common and prime_smooth_ribbons). Not yet checked.
+- `src/ucns/prime_boundary_link_invariants.py`: DEFERRED to the next batch. It is no longer blocked: prime_smooth_ribbons was restored in 4a302e5 (imports prime_interval_common and prime_smooth_ribbons). Not yet checked.
+- `src/ucns/prime_generic_diagram.py`: DEFERRED to the next batch. It is no longer blocked: prime_smooth_ribbons was restored in 4a302e5 (imports prime_interval_common and prime_smooth_ribbons). Not yet checked.
+- `src/ucns/prime_milnor_invariants.py`: DEFERRED to the next batch. It is no longer blocked: prime_smooth_ribbons was restored in 4a302e5 (imports prime_generic_diagram, prime_interval_common and prime_smooth_ribbons). Not yet checked.
+- `src/ucns/prime_interval_boundary_links.py`: DEFERRED to the next batch. It is no longer blocked: prime_smooth_ribbons was restored in 4a302e5 (facade; imports the interval, diagram, Milnor and ribbon modules). Not yet checked.
+- `src/ucns/prime_interval_boundaries.py`: DEFERRED to the next batch. It is no longer blocked: prime_smooth_ribbons was restored in 4a302e5 (imports prime_smooth_ribbons, prime_interval_replay and prime_boundary_link_invariants; 950 lines by erinepshovel-code in de921dc). Not yet checked.
+- `src/ucns/prime_exact_milnor_alexander.py`: BLOCKED only by `P7_SPLIT_TRIPLES` from prime_independent_phase_milnor (in archive/hmmm). Its phase_lift, model and ribbon imports are now restored. 1492 lines were added by erinepshovel-code in de921dc. It can come back only if P7_SPLIT_TRIPLES is reconstructed as reviewable code from a construction (Erin to decide).
 - `src/ucns/prime_length4_milnor.py`: BLOCKED (imports prime_exact_milnor_alexander).
 - `src/ucns/prime_symbolic_alexander.py`: BLOCKED (imports prime_exact_milnor_alexander).
 - `src/ucns/prime_determinantal_grobner.py`: BLOCKED (imports prime_symbolic_alexander).
