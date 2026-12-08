@@ -12,10 +12,10 @@
 #   network_boundary: none
 #   user_data_boundary: caller supplied identities and sources stay in memory
 #   admin_only: false
-#   tests: tests/test_attachment_stack.py
+#   tests: checks/check_attachment_stack.py
 #   rollout: explicit versioned planar construction; closed-bearing candidates require a named choice
 #   rollback: select the historical ordinal profile explicitly; never rewrite old receipts
-#   requires: ordinal_affixiation_geometry, unicode_scalar_bearing
+#   requires: ordinal_affixiation_geometry, unicode_scalar_bearing, ucns_ordinal_placement
 #   unresolved: closed-construction bearing selection and native Mobius lift
 # === END MODULE_BUILD ===
 # === CONTRACTS ===
@@ -31,6 +31,9 @@
 # id: scalar_disc_stack_addition
 #   given: a disc stack of Unicode scalar occurrences and closed scalar stacks
 #   then: the same construction carries ordinal rays and the frame-scaled sum of its operands' complete vectors, including zero and repeated children
+# id: exact_cyclotomic_vector_equality
+#   given: two exact vector expressions over rational turns
+#   then: they are equal (and a sum is zero) exactly when they are equal as planar vectors, decided by reduction in the cyclotomic power basis, never by floats or by matching symbols
 # id: attachment_stack_transport
 #   given: an explicit attachment occurrence and incoming closed stack
 #   then: rigid transport preserves incoming local radii and recoverable interiors without another halving
@@ -40,7 +43,15 @@
 # === END CONTRACTS ===
 """Recursive planar attachment, with exact constructive coordinate expressions.
 
-GPT generated; context, prompt Erin Spencer.
+Originally GPT generated; context, prompt Erin Spencer. REBUILT 2026-12-08
+with Erin Spencer's approval ("do both", part b): vector equality and zero
+are now decided exactly. A rational turn k/M is the root of unity zeta_M**k.
+Every sum of such vectors with rational coefficients is reduced to the
+canonical power basis of Q(zeta_M) (a tensor product over the prime powers
+q | M, with Phi_q(eta_q) = 0), so geometrically equal sums compare equal and
+a cancelling sum is exactly zero (CANON.md: "the actual geometric sum
+participates in the next addition"). Ordinal radii come from
+``ordinal_placement`` (split out in the same rebuild).
 
 Usage::
 
@@ -53,8 +64,11 @@ Usage::
 
 Both closed-bearing policies are named, unselected candidates. The stack law
 itself is fixed. Coordinates are exact sums of rational-length directed rays;
-endpoint directions are exact normalized sums, not rounded angles. Expression
-equality is NOT a complete decision procedure for geometric equality. The
+endpoint directions are exact normalized sums, not rounded angles. Equality is
+complete for vectors over rational turns (every scalar stack and additive
+resultant). Terms that carry normalized closed-endpoint factors are compared
+exactly within each factor group; equality across different groups is NOT
+decided (sound, not complete). The
 optional display is lossy and never participates in construction or receipts.
 No physical camera law or native Mobius/sheet transport is asserted.
 """
@@ -66,6 +80,7 @@ import math
 
 from .scalar_bearing import unicode_scalar_turn
 from .ordinal_affixiation import Participant, _digest, _integer, _positive, _text
+from .ordinal_placement import ordinal_radius
 
 POLICIES = ('root-endpoint-v1', 'exit-heading-v1')
 
@@ -78,6 +93,67 @@ def _fraction(value):
 
 def _pair(value):
     return [value.numerator, value.denominator]
+
+
+def _prime_powers(m):
+    """Factor m into prime powers [(p, p**e)] by trial division."""
+    out, p = [], 2
+    while p * p <= m:
+        if m % p == 0:
+            q = 1
+            while m % p == 0:
+                m //= p
+                q *= p
+            out.append((p, q))
+        p += 1
+    if m > 1:
+        out.append((m, m))
+    return out
+
+
+def _reduce_exponent(p, q, j):
+    """eta_q**j in the power basis eta_q**0..eta_q**(phi(q)-1).
+
+    Phi_q(x) = sum_{t<p} x**(t*q/p), so for j = phi(q) + r (0 <= r < q/p),
+    eta_q**j = -sum_{t<p-1} eta_q**(t*q/p + r).
+    """
+    step = q // p
+    phi = q - step
+    if j < phi:
+        return ((j, 1),)
+    r = j - phi
+    return tuple((t * step + r, -1) for t in range(p - 1))
+
+
+def _cyclotomic_coordinates(turn_coefficients):
+    """Exact coordinates of sum(c * zeta**turn) in the canonical Q(zeta_M) basis.
+
+    M is the lcm of the turn denominators. By CRT, zeta_M**k is the product of
+    primitive q-th roots eta_q**(k mod q) over the prime powers q | M, and the
+    products of the reduced powers form a Q-basis, so the coordinates are
+    zero exactly when the planar vector sum is zero.
+    """
+    items = [(t, c) for t, c in turn_coefficients.items() if c]
+    if not items:
+        return {}
+    m = 1
+    for t, _c in items:
+        m = m * t.denominator // math.gcd(m, t.denominator)
+    factors = _prime_powers(m)
+    coordinates = {}
+    for turn, coefficient in items:
+        k = turn.numerator * (m // turn.denominator) % m
+        partial = {(): Fraction(coefficient)}
+        for p, q in factors:
+            nxt = {}
+            for key, value in partial.items():
+                for j, sign in _reduce_exponent(p, q, k % q):
+                    nk = key + (j,)
+                    nxt[nk] = nxt.get(nk, 0) + sign * value
+            partial = nxt
+        for key, value in partial.items():
+            coordinates[key] = coordinates.get(key, 0) + value
+    return {key: value for key, value in coordinates.items() if value}
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -131,9 +207,14 @@ class Direction:
                 'unit_endpoints': [[obj.receipt, power] for obj, power in self.endpoints]}
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class Point:
-    """Exact planar vector expression; origin is the empty sum, not Structural Null."""
+    """Exact planar vector expression; origin is the empty sum, not Structural Null.
+
+    ``terms`` keeps the constructive rays (identical directions combined), so
+    differences still recover single rays. Equality and ``is_zero`` reduce
+    exactly in the cyclotomic basis.
+    """
     terms: tuple = ()
 
     def __post_init__(self):
@@ -152,6 +233,30 @@ class Point:
             return NotImplemented
         return Point(self.terms + other.terms)
 
+    def coordinates(self):
+        """Exact canonical coordinates per closed-endpoint factor group."""
+        groups = {}
+        for direction, coefficient in self.terms:
+            key = tuple((obj.receipt, power) for obj, power in direction.endpoints)
+            group = groups.setdefault(key, {})
+            group[direction.turn] = group.get(direction.turn, Fraction(0)) + coefficient
+        out = {}
+        for key, group in groups.items():
+            reduced = _cyclotomic_coordinates(group)
+            if reduced:
+                out[key] = reduced
+        return out
+
+    def is_zero(self):
+        return not self.coordinates()
+
+    def __eq__(self, other):
+        if not isinstance(other, Point):
+            return NotImplemented
+        return (self - other).is_zero()
+
+    __hash__ = None
+
     def __sub__(self, other):
         return self + other.scaled(-1)
 
@@ -167,14 +272,12 @@ class Point:
 
 
 def _add_points(points):
-    """Add complete vectors and reduce exact antipodes in the same direction basis."""
+    """Add complete vectors exactly; equality/zero reduce cyclotomically."""
     terms = []
     for point in points:
-        for direction, coefficient in point.terms:
-            if direction.turn >= Fraction(1, 2):
-                direction = Direction(direction.turn - Fraction(1, 2), direction.endpoints)
-                coefficient = -coefficient
-            terms.append((direction, coefficient))
+        if not isinstance(point, Point):
+            raise TypeError('Point required')
+        terms.extend(point.terms)
     return Point(tuple(terms))
 
 
@@ -260,7 +363,7 @@ class DiskStack:
             else:
                 raise TypeError('declared primitive or explicitly bound closed stack required')
             heading = heading.compose(direction)
-            rays.append(Ray(self.radius / (1 << (n - i)), heading))
+            rays.append(Ray(ordinal_radius(self.radius, n, i), heading))
         object.__setattr__(self, 'rays', tuple(rays))
         scalar_sum = _add_points(addends).scaled(self.radius) if len(addends) == n else None
         object.__setattr__(self, '_scalar_sum', scalar_sum)
@@ -371,8 +474,8 @@ class AttachmentJoin:
     def endpoint_nonzero(self):
         """Exact sufficient proof; unresolved algebra never becomes a unit vector.
 
-        Pure prime-order rational directions use Phi_p=1+X+...+X**(p-1).
-        Mixed/radical directions use strict triangle dominance when available.
+        Rational-turn directions are decided by exact cyclotomic reduction.
+        Closed-endpoint (radical) directions use strict triangle dominance.
         False means proved zero; None means this implementation cannot decide.
         """
         lengths = [ray.radius for ray in self.rays]
@@ -380,18 +483,7 @@ class AttachmentJoin:
             return True
         if any(ray.heading.endpoints for ray in self.rays):
             return None
-        orders = {ray.heading.turn.denominator for ray in self.rays} - {1}
-        if not orders:
-            return True
-        if len(orders) != 1:
-            return None
-        p = orders.pop()
-        if any(p % d == 0 for d in range(2, math.isqrt(p) + 1)):
-            return None
-        coefficients = [Fraction(0)] * p
-        for ray in self.rays:
-            coefficients[int(ray.heading.turn * p)] += ray.radius
-        return any(q != coefficients[-1] for q in coefficients[:-1])
+        return not self.endpoint.is_zero()
 
 
 def join(identity, left, right, *, relation, source):
