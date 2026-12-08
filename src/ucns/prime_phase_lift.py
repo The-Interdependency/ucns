@@ -11,7 +11,7 @@
 #   network_boundary: none
 #   user_data_boundary: none
 #   admin_only: false
-#   tests: tests/test_prime_phase_lift.py
+#   tests: checks/check_prime_phase_lift.py
 #   rollout: nonselecting P7-first witness; pair and triad readouts follow the global solution
 #   rollback: remove this module with prime_phase_lift_data, prime_phase_lift_model, their test, document, and generated certificate
 #   requires: ucns_prime_primitives_p7_p5
