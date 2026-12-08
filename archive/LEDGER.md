@@ -23,3 +23,27 @@ Batch 2 (2026-12-08):
 - `src/ucns/mobius_global_compatibility.py`: BLOCKED (imports mobius_continuation) and depends on mobius_seed's twelve-pair semantics.
 - `src/ucns/mobius_seed_construction.py`: BLOCKED (imports mobius_seed).
 - `src/ucns/mobius_seed_projection.py`: BLOCKED (imports mobius_seed).
+
+Batch 3, prime-arity family (2026-12-08):
+
+- `src/ucns/prime_primitives.py`: FAILED. It declares P7 and P5 as directly constructed unit-circle carrier complexes (docs/UCNS_PRIME_PRIMITIVES.md, c3c00a8, erin.eps.hovel), but no carrier centers or circles exist in the code. Pair relations come from a ring-step lookup table (`_pairs(6, {1: 1, 2: 3, 3: 4})`), and the hypernode points are strings that are never checked against any circle. Probe (c28141a): moving all 12 non-origin P7 hypernodes to ("5","5"), changing the ring table to {2: 2}, or swapping carrier labels R0 and R3 in every hypernode each gives the same `payload_sha256`. The literals are correct: an independent float intersection of the 7 and 5 unit circles reproduces all 13+13 hypernodes and their carrier sets. But the construction does not produce them. QUESTION: rebuild it so pair events are computed from the centers, or leave it out?
+- `src/ucns/prime_phase_lift_data.py`: QUESTION (same class as U-12, frozen data with no construction). Literal turn, residue, generator and center ledgers. The 36 P7 and 28 P5 occurrence turns check out against circle geometry, but the centers are binary64 floats, not exact values. Its MODULE_BUILD and contract were added by erinepshovel-code in 2914af9 (probably a Codex session), so the declared function is suspect, and residues and generators have no spec here. Its only consumers (model, lift, ribbons) are blocked.
+- `src/ucns/prime_phase_lift_model.py`: BLOCKED (imports prime_primitives and prime_phase_lift_data).
+- `src/ucns/prime_phase_lift.py`: BLOCKED (imports prime_primitives, data and model).
+- `src/ucns/prime_smooth_ribbons.py`: BLOCKED (imports prime_phase_lift, data and model).
+- `src/ucns/prime_generic_interval_certificate.py`: BLOCKED (imports prime_exact_milnor_alexander and prime_smooth_ribbons). Its mpfr_interval dependency is restored (bde023d).
+- `src/ucns/prime_independent_phase_milnor.py`: BLOCKED. The file is a zlib/base64 blob that `exec`s a 781-line source at import time. Decoded without running, it imports mpfr_interval, prime_interval_boundaries, prime_phase_lift, prime_phase_lift_model and prime_smooth_ribbons. Flag: compressed exec code can't be reviewed in diffs. If restored, it should come back as readable source.
+- `src/ucns/prime_replay_phase_milnor_data.py`: QUESTION. Frozen receipt numbers (box counts, ledger hashes, mu-bar values) whose producing code is not in the repo: the replay doc says the readable source is "preserved in the signed research packet". It can only be compared with itself. de921dc (erinepshovel-code) edited it. Where is the producing packet, and should a receipt return before its producer?
+- `src/ucns/prime_replay_phase_milnor_receipt.py`: QUESTION (same as the data file). `validate_receipt` compares the frozen literals with more literals, so it is circular.
+- `src/ucns/prime_interval_common.py`: BLOCKED (imports prime_smooth_ribbons).
+- `src/ucns/prime_interval_replay.py`: BLOCKED (imports prime_interval_common and prime_smooth_ribbons).
+- `src/ucns/prime_boundary_link_invariants.py`: BLOCKED (imports prime_interval_common and prime_smooth_ribbons).
+- `src/ucns/prime_generic_diagram.py`: BLOCKED (imports prime_interval_common and prime_smooth_ribbons).
+- `src/ucns/prime_milnor_invariants.py`: BLOCKED (imports prime_generic_diagram, prime_interval_common and prime_smooth_ribbons).
+- `src/ucns/prime_interval_boundary_links.py`: BLOCKED (imports the interval, diagram, Milnor and ribbon modules).
+- `src/ucns/prime_interval_boundaries.py`: BLOCKED (imports prime_smooth_ribbons, prime_interval_replay and prime_boundary_link_invariants). 950 lines were added by erinepshovel-code in de921dc.
+- `src/ucns/prime_exact_milnor_alexander.py`: BLOCKED (imports prime_phase_lift, the model, the ribbons and prime_independent_phase_milnor). 1492 lines were added by erinepshovel-code in de921dc.
+- `src/ucns/prime_length4_milnor.py`: BLOCKED (imports prime_exact_milnor_alexander).
+- `src/ucns/prime_symbolic_alexander.py`: BLOCKED (imports prime_exact_milnor_alexander).
+- `src/ucns/prime_determinantal_grobner.py`: BLOCKED (imports prime_symbolic_alexander).
+- `src/ucns/prime_nilpotent_discriminator.py`: BLOCKED (imports prime_exact_milnor_alexander; also needs external GAP/NQ).
