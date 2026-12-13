@@ -252,6 +252,18 @@ Appending a participant halves the prior parent-frame radii and places the new
 one at half the frame radius. `Closed` retains the child's own geometry. Stack
 continues the separate fixed-width Unicode encoding and equal-radius frame work.
 
+### Recursive origin lines (research candidate)
+
+An [experimental construction](docs/origin-lines.md) gives a closed group
+its own directed line. Its inverse recovers the order, nested attachments
+and child geometry from three blocks of dot products. Import
+`ucns.origin_lines` explicitly. The native attachment stack stays unchanged.
+
+Download and open the [offline demonstration](docs/origin-lines.html) to
+shuffle lines, remove an axis or move a new line into contact. The
+[geometric constraints](docs/origin-lines-recovery.md) distinguish earlier
+directions from the choices made here.
+
 ### Bits at circumference locations
 
 `ucns.bit_circle.BitCircle` is an optional candidate that places an explicit 0 or
