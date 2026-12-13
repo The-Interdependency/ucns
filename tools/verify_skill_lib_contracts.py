@@ -1,4 +1,4 @@
-# ratios: loc_comments=596:54 imports_exports=12:4 calls_definitions=324:23
+# ratios: loc_comments=609:58 imports_exports=12:4 calls_definitions=330:23
 # === MODULE_BUILD ===
 # id: skill_lib_contract_audit
 #   module_name: verify_skill_lib_contracts
@@ -721,4 +721,4 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-# ratios: loc_comments=596:54 imports_exports=12:4 calls_definitions=324:23
+# ratios: loc_comments=609:58 imports_exports=12:4 calls_definitions=330:23

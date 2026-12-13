@@ -1,3 +1,4 @@
+# ratios: loc_comments=367:71 imports_exports=6:26 calls_definitions=171:29
 """Experimental recursive origin lines in exact rational Gram coordinates.
 
 A geometry consists solely of (UᵀU, UᵀV, VᵀV). Each direction travels with
@@ -503,3 +504,4 @@ if __name__ == "__main__":
     print("Recovered", show(observe(geometry)))
     if order:
         print("Visible turn and face", face(exit_turn(geometry)))
+# ratios: loc_comments=367:71 imports_exports=6:26 calls_definitions=171:29
