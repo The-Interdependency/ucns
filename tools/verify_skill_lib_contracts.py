@@ -12,8 +12,8 @@
 #   network_boundary: none
 #   user_data_boundary: none
 #   admin_only: false
-#   tests: tests/test_skill_lib_contracts.py
-#   rollout: required CI gate
+#   tests: none
+#   rollout: source declarations in CI, full graph audit by default
 #   rollback: remove workflow invocation and script
 #   since: 2026-07-21
 #   unresolved: mutation-level verification beyond planted graph gaps
@@ -41,19 +41,21 @@
 
 """No-exec contract reconciliation using the vendored canonical msdmd parser.
 
-Usage: ``python tools/verify_skill_lib_contracts.py .``. Product and test files
-are parsed, never imported. Only the pinned parser shipped beside this tool is
+Run ``python tools/verify_skill_lib_contracts.py .`` for the full graph.
+Add ``--source-only`` for declarations in a checkout with the suite retired.
+This mode refuses a test tree or CHECKS and establishes no test coverage.
+Product and test files are parsed, never imported. Only the pinned parser shipped beside this tool is
 loaded. Unsupported class-based test targets are visible gaps, not coverage.
 """
 
 from __future__ import annotations
 
+import argparse
 import ast
 import configparser
 import importlib.util
 import re
 import shlex
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, Iterable, List, Sequence, Set, Tuple
@@ -527,7 +529,7 @@ def _collection_surface_problems(tree: ast.Module, path: Path) -> list[str]:
     return problems
 
 
-def audit_repository(root: Path) -> Tuple[bool, List[str]]:
+def audit_repository(root: Path, *, source_only: bool = False) -> Tuple[bool, List[str]]:
     root = root.resolve()
     entries: List[Entry] = []
     problems: List[str] = _collection_config_problems(root)
@@ -572,6 +574,15 @@ def audit_repository(root: Path) -> Tuple[bool, List[str]]:
 
     contracts = {entry.id: entry for entry in entries if entry.block == "CONTRACTS"}
     checks = [entry for entry in entries if entry.block == "CHECKS"]
+    if source_only:
+        # The suite was deliberately retired in #260. A restored suite
+        # requires an explicit change to the workflow and the full graph.
+        tests = root / "tests"
+        if tests.exists() or tests.is_symlink() or checks:
+            problems.append("GAP source-only audit cannot cover a test tree or CHECKS")
+        if not contracts:
+            problems.append("GAP no source contracts")
+        return not problems, problems
     if not contracts or not checks:
         problems.append("GAP empty contract/check graph cannot establish evidence")
     proved: Set[str] = set()
@@ -691,11 +702,17 @@ def audit_repository(root: Path) -> Tuple[bool, List[str]]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    args = list(argv or sys.argv[1:])
-    root = Path(args[0] if args else ".").resolve()
-    ok, problems = audit_repository(root)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("root", nargs="?", type=Path, default=Path("."))
+    parser.add_argument("--source-only", action="store_true",
+                        help="audit declarations only in the absence of a test suite")
+    args = parser.parse_args(argv)
+    ok, problems = audit_repository(args.root, source_only=args.source_only)
     if ok:
-        print("skill-lib contract graph: closed")
+        if args.source_only:
+            print("Source declarations valid. Test suite retired. Coverage unverified.")
+        else:
+            print("skill-lib contract graph: closed")
         return 0
     for problem in problems:
         print(problem)

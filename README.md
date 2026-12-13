@@ -275,7 +275,6 @@ and width recover all bits. Ordered concatenation scales the second group's
 angle by two to the negative first-group width.
 
 See [the construction, runnable example, and falsifiers](docs/bit-circumference-candidate.md).
-Use `.venv/bin/python -m pytest tests/test_bit_circle.py` for the focused census.
 The constructor retains native axis-circle identities; attaching its boundary
 to a recursive construction and interpreting code relationships remain `hmmm`.
 
@@ -297,24 +296,21 @@ Primitive 16 b rad receipts stay unchanged. See
 python -m pip install uv==0.11.18
 uv lock --check
 uv sync --locked --python python --extra test --extra build
-.venv/bin/python tools/verify_skill_lib_contracts.py .
-env -u PYTHONPATH -u PYTHONHOME -u PYTEST_ADDOPTS -u PYTEST_PLUGINS \
-  PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python - <<'PY'
-from pathlib import Path
-from tools._boundary_pytest import run_suite
-raise SystemExit(run_suite(["tests", "-c", "pyproject.toml", "--noconftest", "--strict-config"], Path.cwd()))
-PY
+.venv/bin/python tools/verify_skill_lib_contracts.py . --source-only
 .venv/bin/python -m build
 .venv/bin/python -m twine check dist/*
+.venv/bin/python tools/verify_distributions.py . dist
 ```
 
-The independent interval checks also require system MPFR (for example,
-`libmpfr6` on Ubuntu). Verification dependencies are locked; the isolated build
-backend is pinned in `[build-system].requires`. Use a clean `dist` directory.
+[PR #260](https://github.com/The-Interdependency/ucns/pull/260) retired the
+geometry suite. The source-only audit parses modules and contracts, checks
+required fields and duplicate IDs, and refuses a test tree or CHECKS. The
+default full graph audit still reports the missing coverage. The locked
+`test` extra supplies the pinned installer used by package verification.
+No CI result on this branch establishes mathematical correctness.
 
-The wheel supplies the geometry package. Repository-context research replay and
-the full tests require the source archive or checkout: run from its root, where
-the archived preregistrations, generated evidence, and vendored parser live.
+Use a clean `dist` directory. The wheel supplies the geometry package.
+The source archive includes the documentation, tools and vendored parser.
 The distribution gate checks these inputs byte-for-byte; it does not recertify
 their mathematical claims. It also binds wheel filename tags, dependencies, and flags to
 `pyproject.toml`, verifies every RECORD digest, and requires the exact generated
@@ -333,106 +329,18 @@ installation or source-path dependency:
 bash tools/replay_distributions.sh . dist /tmp/ucns-replay python3.12
 ```
 
-The output directory must be new and outside this checkout. The script exports
-hash-locked dependencies, installs the wheel and sdist into separate clean
-venvs, and runs all geometry tests against each installed package. Its receipt
-records artifact hashes, Python versions, loaded package paths, test counts,
-and zero skipped checks. It also binds a selected exact-input receipt executed
-from the archived source, whose UCNS hashes must match both installed artifacts.
-CI repeats this on Python 3.10, 3.11, and 3.12 against the exact PR head. Each
-job retains its wheel, source archive, dependency export, test reports, selected
-receipt, and replay receipt in `ucns-evidence-<python-version>`. The accompanying
-`source.json` binds the Git commit/tree and runtimes. Download those bundles
-from the workflow run and verify their artifact/receipt hashes and source maps
-before accepting the chain; a successful Actions job alone is not acceptance.
-The source archive includes this replay script and the exact build-tool pins.
-The no-exec graph also reconciles both exact vendored reference parsers, with
-local Python and TypeScript numeric-field/no-execution witnesses. The complete
-repository evidence suite requires Node 24.15.0 for that TypeScript check; UCNS
-library use remains Python-only. Parser ownership remains in skill-lib.
-Unused skill helper tools remain canonical dependency material.
-
-Receipt inventories hash every file under the bound `src`, `tools`, `tests`,
-`docs`, `generated`, `.agents/skills`, and `.github/workflows` directories,
-excluding `__pycache__`, plus the runner's declared root inputs. Text, binary,
-and extensionless fixtures are included. Symlinks in bound inputs are unsupported
-and fail before execution. Source archives retain the complete
-package, test, tool, documentation, generated-evidence, skill, and CI trees;
-the distribution gate rejects missing or altered inputs. Declared test-function
-bindings must be unique. Test-helper modules receive the same collection-surface
-audit, and the observer compares the actual test function code with its declared
-source before and after the call. An imported replacement cannot stand in for
-the original witness. Bound Python imports compile the inventoried source, and
-pytest runs use fresh bytecode-cache locations; pre-existing caches cannot replace
-those source imports. Snapshot failures during execution become explicit ERROR
-outcomes, retain mutation evidence, and produce a not-passed receipt.
-
-For a source-bound, selected-check receipt:
-
-```bash
-.venv/bin/python tools/run_skill_lib_boundaries.py . \
-  --check check_boundary_runner_nonactivation --receipt /tmp/ucns-receipt.json
-```
-
-Receipt schema 2.1 rejects skips, expected failures, both forms of XPASS, absent
-reports, and source changes during execution (including write-and-restore
-through external hardlinks).
-Receipt execution requires Linux inotify and readable procfs process identities;
-unavailable instrumentation is an error before check execution. Descendant discovery
-uses the task-children interface when available and otherwise reads procfs parent IDs.
-Potential test definitions inside module or class control flow fail the declaration
-audit closed; executable witnesses use direct module-level definitions.
-The graph requires explicit `testpaths = ["tests"]` and
-`collect_imported_tests = false`, with pytest 9.1 or later, and supports default pytest
-file/class/function naming. Unrecognized configuration keys fail closed.
-Repository-root helper imports outside the declared source layout fail the audit.
-The complete-suite gate also requires every statically declared top-level test to
-execute, so hiding a failing witness during collection cannot leave a passing gate.
-Both full and selected execution also reconcile every collected pytest item,
-including separate parameter invocations, against its actual call outcome.
-Conftest files and local plugin registration are
-outside this bounded collection contract. Changed settings, alternative pytest configuration
-files, and collection-changing `addopts` fail closed. Root `pyproject.toml` is
-parsed without executing tests; Python 3.10 uses the declared `tomli` test dependency.
-Nested pytest configuration is rejected, and selected execution explicitly uses
-the audited root config with conftest loading disabled. Collection-time execution
-is limited to declarations, literal data, pytest decorators with literal arguments,
-and read-only `Path(__file__)` source constants. Callable decorator options and
-string skip/xfail conditions are unsupported. Compound annotations require
-`from __future__ import annotations`. Indirect namespace mutation and unresolved calls, decorators,
-or namespace protocols fail closed; setup work belongs in fixtures or checks.
-Module/class pytest marks and pytest/xunit hooks are unsupported implicit execution. Class
-data bindings must be literal values; imported descriptors, unresolved bases, nested classes, and compound class
-namespace construction fail closed. Fixture helpers remain supported, including
-test-prefixed helper names, but fixture-decorated functions cannot resolve CHECKS.
-Imported or destructured `__test__` bindings are unresolved collection opt-outs and fail closed.
-Class and base names must have unambiguous bindings; later rebinding cannot
-stand in for the class used during construction.
-CI runs the complete suite through the outcome observer: collection skips/errors,
-runtime skips, xfail, XPASS, and empty execution fail the suite gate.
-Source observation starts before capability probing. Executable Node version
-probes use the same descendant supervisor as checks; a timeout or leaked child
-cannot satisfy the capability. Source archives require owner-readable/writable
-files and owner-readable/writable/searchable directories, without special mode bits.
-Explicit archive directories must belong to the hierarchy of allowed files.
-Receipt output must be outside the bound source tree and is written by atomic
-replacement so an output hardlink cannot modify a bound input.
-Checks import the bound checkout with ambient pytest plugins disabled and
-PYTHONPATH replaced. An inherited startup hook makes ordinary Python descendants
-prefer bound packages over their working directory. A separate supervisor uses Linux
-child subreaping to terminate remaining descendants before observation ends;
-leaked background work prevents acceptance. Timeout cleanup is outside the
-pytest process, so replacing its signal handler cannot bypass descendant cleanup. Origin receipts observe the selected
-pytest process. Explicit isolated/no-site interpreters and replaced child
-environments do not inherit the import protocol. The observer instruments trusted
-checks; it is not a sandbox for hostile test code. A `passed` receipt covers only its selected
-checks; it does not select geometry, ratify candidates, or establish freshness.
+The output directory must be new and outside this checkout. Use uv 0.11.18.
+The script exports locked dependencies and installs the wheel and source
+archive in separate environments. It compares installed files to the archived
+source, validates installer metadata and import locations, and checks for
+changes in the extracted source. It rejects optimized Python mode.
+CI runs these packaging steps on Python 3.10, 3.11 and 3.12. Each
+`ucns-evidence-<python-version>` bundle contains the archives, source identity,
+locked dependency export, installer identities and installation inventories.
+From the downloaded archives directory, run
+`sha256sum -c ../replay/archives.sha256` to verify their hashes.
 
 `hmmm`: ratification of the modular-orbit / continuum-boundary-trace candidates, the complete higher-dimensional UCNS construction, the exact visible-circle wave-trace lift into the native Möbius carrier, any law selecting one continuum covering lift from a finite modular congruence class, and the exact geometric operation of every Public Gonol function position remain unresolved. Unresolved geometry stays unresolved; semantic machinery is not used to fill it.
-
-Distribution replays hash the complete extracted tree before and after each full suite, reject persistent source changes, and retain the full source map. Each installed distribution inventory covers package files, dist-info payloads, and validated uv installer metadata/RECORD; imports remain separately witnessed. Check downloaded archives from their directory with `sha256sum -c ../replay/archives.sha256`. These checks establish execution provenance, not scientific ratification.
-
-Standalone replay requires uv 0.11.18. It verifies the bootstrap version, synchronizes the verification environment from the hash-locked export, uses that environment’s uv for later installation, and retains both executable identities. Fixture source builds consume the same locked dependency export. Optimized Python mode is rejected before evidence can be produced.
 
 ## License
 

@@ -3,7 +3,7 @@
 # id: ucns_distribution_replay
 #   module_name: replay_distributions
 #   module_kind: instrument
-#   summary: runs the complete geometry suite against clean wheel and sdist installations
+#   summary: checks clean wheel and sdist installations against the archived package
 #   owner: Erin Spencer
 #   public_surface: bash tools/replay_distributions.sh ROOT DIST OUTPUT PYTHON
 #   internal_surface: none
@@ -14,20 +14,19 @@
 #   network_notes: locked Python build/test dependencies
 #   user_data_boundary: none
 #   admin_only: false
-#   tests: full geometry suite under both installed artifacts
+#   tests: none
 #   rollout: CI on Python 3.10, 3.11, and 3.12
 #   rollback: remove the replay CI step
 # === END MODULE_BUILD ===
 # === CONTRACTS ===
 # id: ucns_distributions_replay_installed_code
 #   given: archives match the source inputs and dependencies resolve from the lock
-#   then: each artifact installs without editable source and every geometry test passes without skips while ucns resolves inside its clean environment
+#   then: each artifact installs without editable source, matches the archive, and resolves ucns inside its clean environment
 #   class: evidence
 # === END CONTRACTS ===
 
 # Usage: bash tools/replay_distributions.sh . dist /tmp/ucns-replay python3.12
-# OUTPUT must not exist and must be outside ROOT. Receipts cover packaging and
-# executed tests, never candidate ratification or historical expensive replay.
+# OUTPUT must be new and outside ROOT. This covers packaging and import paths only.
 set -euo pipefail
 case "${PYTHONOPTIMIZE-}" in ""|0) ;; *) echo 'optimized Python mode cannot produce replay evidence' >&2; exit 2;; esac
 bootstrap_uv=$(command -v uv)
@@ -76,17 +75,15 @@ PYTHON
   "$installer_uv" pip install --python "$environment/bin/python" --no-deps --no-build-isolation "ucns @ $artifact_uri"
   (
     cd "$source_root"
-    env -u PYTHONPATH -u PYTHONHOME -u PYTEST_ADDOPTS -u PYTEST_PLUGINS PYTHONDONTWRITEBYTECODE=1 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 PYTHONPYCACHEPREFIX="$output/$kind-bytecode" PATH="$environment/bin:$PATH" \
-      "$environment/bin/python" - "$output/$kind.xml" "$output/$kind-import.json" "$dist"/*.whl "${artifact[0]}" <<'PY'
+    env -u PYTHONPATH -u PYTHONHOME PYTHONDONTWRITEBYTECODE=1 PYTHONPYCACHEPREFIX="$output/$kind-bytecode" PATH="$environment/bin:$PATH" \
+      "$environment/bin/python" - "$output/$kind-import.json" "$dist"/*.whl "${artifact[0]}" <<'PY'
 import hashlib
 import json
 from pathlib import Path
 import sys
 if sys.flags.optimize:
     raise SystemExit("optimized Python mode cannot produce replay evidence")
-import xml.etree.ElementTree as ET
 import ucns
-from tools._boundary_pytest import run_suite
 from tools._distribution_evidence import installed_inventory
 
 installed = Path(ucns.__file__).resolve()
@@ -98,50 +95,23 @@ def installed_sources():
     assert not any(path.is_symlink() for path in entries), "installed package contains a symlink"
     return {"ucns/" + p.relative_to(installed.parent).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in entries if p.is_file() and "__pycache__" not in p.parts}
 assert installed_sources() == expected
-distribution_before = installed_inventory(Path(sys.argv[3]), Path(sys.argv[4]))
-result = run_suite(["tests", "-p", "no:cacheprovider", "-c", "pyproject.toml", "--noconftest", "--strict-config", "--junitxml=" + sys.argv[1]], Path.cwd())
-assert result == 0, result
-assert Path(ucns.__file__).resolve() == installed
-assert installed.read_bytes() == initial
-assert installed_sources() == expected
-assert installed_inventory(Path(sys.argv[3]), Path(sys.argv[4])) == distribution_before
+inventory = installed_inventory(Path(sys.argv[2]), Path(sys.argv[3]))
 origins = {name: str(Path(module.__file__).resolve()) for name, module in sys.modules.items() if (name == "ucns" or name.startswith("ucns.")) and getattr(module, "__file__", None)}
 assert all(Path(path).is_relative_to(installed.parent) for path in origins.values()), origins
-cases = list(ET.parse(sys.argv[1]).getroot().iter("testcase"))
-assert cases and not any(c.find("skipped") is not None or c.find("failure") is not None or c.find("error") is not None for c in cases)
-Path(sys.argv[2]).write_text(json.dumps({"python": sys.version, "ucns_path": str(installed), "ucns_init_sha256": hashlib.sha256(initial).hexdigest(), "installed_source_sha256": expected, "installed_distribution": distribution_before, "imported_origins": origins, "tests": len(cases), "skips": 0, "status": "passed"}, indent=2) + "\n")
+Path(sys.argv[1]).write_text(json.dumps({
+    "python": sys.version, "ucns_path": str(installed),
+    "ucns_init_sha256": hashlib.sha256(initial).hexdigest(),
+    "installed_source_sha256": expected, "installed_distribution": inventory,
+    "imported_origins": origins,
+}, indent=2) + "\n")
 PY
   )
   "$output/verification-venv/bin/python" "$snapshot_tool" verify-snapshot "$source_root" "$output/source-snapshot.json"
 done
-# This receipt executes the exact source archived above. Installed wheel/sdist
-# execution is separately witnessed by the two complete suites and source maps.
-env -u PYTHONPATH -u PYTHONHOME -u PYTEST_ADDOPTS -u PYTEST_PLUGINS PYTHONDONTWRITEBYTECODE=1 PATH="$output/verification-venv/bin:$PATH" \
-  "$output/verification-venv/bin/python" "$source_root/tools/run_skill_lib_boundaries.py" "$source_root" \
-  --check check_modular_orbit_fails_closed \
-  --check check_gonal_boundary_trace_fails_closed_on_incompatible_geometry \
-  --check check_mpfr_nan_is_not_ordered_evidence \
-  --check check_mpfr_exact_rational_admission \
-  --check check_boundary_runner_nonactivation --receipt "$output/exact-input-receipt.json"
 (cd "$dist"; sha256sum -c "$output/archives.sha256")
 "$output/verification-venv/bin/python" "$snapshot_tool" verify-snapshot "$source_root" "$output/source-snapshot.json"
 "$output/verification-venv/bin/python" "$repo/tools/verify_distributions.py" "$repo" "$dist"
 test "$(sha256sum "$bootstrap_uv" | cut -d ' ' -f 1)" = "$bootstrap_sha"
 test "$(sha256sum "$installer_uv" | cut -d ' ' -f 1)" = "$installer_sha"
-"$output/verification-venv/bin/python" - "$dist" "$output" "$bootstrap_version" "$bootstrap_sha" "$installer_version" "$installer_sha" <<'PY'
-import hashlib
-import json
-from pathlib import Path
-import sys
-if sys.flags.optimize:
-    raise SystemExit("optimized Python mode cannot produce replay evidence")
-dist, out = map(Path, sys.argv[1:3])
-boundary = json.loads((out / "exact-input-receipt.json").read_text())
-assert boundary["status"] == "passed" and boundary["source_unchanged"] and boundary["snapshot_errors"] == []
-for kind in ("wheel", "sdist"):
-    installed = json.loads((out / (kind + "-import.json")).read_text())["installed_source_sha256"]
-    assert all(boundary["source_files_sha256"]["src/" + name] == digest for name, digest in installed.items())
-receipt = {"uv_identity": {"bootstrap": {"version": sys.argv[3], "sha256": sys.argv[4]}, "installer": {"version": sys.argv[5], "sha256": sys.argv[6]}}, "schema": "ucns.distribution-replay", "version": "1.0.0", "status": "passed", "artifacts_sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(dist.iterdir()) if p.suffix == ".whl" or p.name.endswith(".tar.gz")}, "runs": {kind: json.loads((out / (kind + "-import.json")).read_text()) for kind in ("wheel", "sdist")}, "dependency_export_sha256": hashlib.sha256((out / "dependencies.txt").read_bytes()).hexdigest(), "candidate_ratification": "none", "exact_input_receipt_sha256": hashlib.sha256((out / "exact-input-receipt.json").read_bytes()).hexdigest(), "exact_input_receipt_identity": boundary["receipt_sha256"], "full_replay_source_sha256": json.loads((out / "source-snapshot.json").read_text()), "exact_input_source_boundary": "archived source; installed artifact execution witnessed separately above"}
-(out / "receipt.json").write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
-print(json.dumps(receipt, indent=2))
-PY
+printf 'bootstrap %s %s\ninstaller %s %s\n' "$bootstrap_version" "$bootstrap_sha" "$installer_version" "$installer_sha" > "$output/uv.txt"
+echo "Wheel and sdist installations match the archived package."

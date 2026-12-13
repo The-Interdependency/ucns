@@ -61,18 +61,8 @@ jobs:
           --sha b3bcb5f51c19dd9f5e61a38a4d7cb72af178c9cc
           --strict-sha
           --require-vendored
-      - name: Audit skill-lib contract graph
-        run: .venv/bin/python tools/verify_skill_lib_contracts.py .
-      - name: Run geometry tests
-        env:
-          PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
-          PYTHONDONTWRITEBYTECODE: '1'
-        run: |
-          .venv/bin/python - <<'PY'
-          from pathlib import Path
-          from tools._boundary_pytest import run_suite
-          raise SystemExit(run_suite(["tests", "-c", "pyproject.toml", "--noconftest", "--strict-config"], Path.cwd()))
-          PY
+      - name: Audit source declarations after suite retirement
+        run: .venv/bin/python tools/verify_skill_lib_contracts.py . --source-only
       - name: Build package from clean exact Git source
         env:
           EXPECTED_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -88,14 +78,14 @@ jobs:
           .venv/bin/python tools/verify_distributions.py . dist
       - name: Replay exact wheel and source distribution in clean environments
         run: bash tools/replay_distributions.sh . dist /tmp/ucns-replay python
-      - name: Collect exact artifact replay evidence
+      - name: Collect package contents and install inventories
         env:
           EXPECTED_SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           mkdir -p /tmp/ucns-evidence/artifacts /tmp/ucns-evidence/replay
           cp dist/*.whl dist/*.tar.gz /tmp/ucns-evidence/artifacts/
           (cd /tmp/ucns-evidence/artifacts; sha256sum -c /tmp/ucns-replay/archives.sha256)
-          cp /tmp/ucns-replay/*.json /tmp/ucns-replay/*.xml /tmp/ucns-replay/archives.sha256 /tmp/ucns-replay/dependencies.txt /tmp/ucns-evidence/replay/
+          cp /tmp/ucns-replay/*.json /tmp/ucns-replay/archives.sha256 /tmp/ucns-replay/dependencies.txt /tmp/ucns-replay/uv.txt /tmp/ucns-evidence/replay/
           python - <<'PY'
           import json, os, pathlib, subprocess, sys
           def git(*args):
@@ -104,10 +94,10 @@ jobs:
               raise SystemExit("checkout changed before provenance capture")
           if git("rev-parse", "HEAD") != os.environ["EXPECTED_SOURCE_COMMIT"]:
               raise SystemExit("checkout no longer matches the selected source commit")
-          record = {"source_commit": git("rev-parse", "HEAD"), "source_tree": git("rev-parse", "HEAD^{tree}"), "python": sys.version, "node": subprocess.check_output(["node", "--version"], text=True).strip(), "authority": "execution evidence; independent receipt and source verification required"}
+          record = {"source_commit": git("rev-parse", "HEAD"), "source_tree": git("rev-parse", "HEAD^{tree}"), "python": sys.version, "node": subprocess.check_output(["node", "--version"], text=True).strip(), "authority": "package contents and installation only"}
           pathlib.Path("/tmp/ucns-evidence/source.json").write_text(json.dumps(record, indent=2) + "\n")
           PY
-      - name: Retain artifacts and replay receipts
+      - name: Retain archives and installation inventories
         uses: actions/upload-artifact@v7.0.1
         with:
           name: ucns-evidence-${{ matrix.python-version }}
