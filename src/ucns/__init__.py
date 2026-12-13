@@ -292,7 +292,6 @@ from .motion import (
     MotionStepRecord,
     MotionRecord,
     build_motion,
-    replay_motion,
 )
 from .motion_falsification import (
     SCHEMA as MOTION_FALSIFICATION_SCHEMA,
@@ -445,7 +444,6 @@ __all__ = list(dict.fromkeys([
     "replay_displacement_selection",
     "replay_lattice_carrier",
     "replay_lifted_displacement",
-    "replay_motion",
     "replay_placement_frame",
     "replay_radius_recursion",
     "replay_scale_action_record",

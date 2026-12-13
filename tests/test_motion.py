@@ -46,7 +46,7 @@ from fractions import Fraction
 
 import pytest
 
-from ucns import MotionError, build_motion, replay_motion
+from ucns import MotionError, build_motion
 from ucns.carrier import radius_from_breadth
 
 
@@ -75,23 +75,9 @@ def test_fails_closed() -> None:
         build_motion(())
     with pytest.raises(MotionError):
         build_motion(((True, 0, 0),))  # type: ignore[arg-type]
-    with pytest.raises(MotionError):
-        replay_motion(b"not json")
-
-    record = build_motion(((10, 20, 30), (40, 50, 60)))
-    replayed = replay_motion(record.receipt_bytes())
-    assert replayed == record
-
-    tampered = bytearray(record.receipt_bytes())
-    tampered[30] ^= 0x01
-    with pytest.raises(MotionError):
-        replay_motion(bytes(tampered))
-
-
 def test_facade_exports_motion() -> None:
     import ucns
 
     assert hasattr(ucns, "build_motion")
-    assert hasattr(ucns, "replay_motion")
     assert hasattr(ucns, "run_motion_falsification")
     assert ucns.MOTION_SCHEMA == "ucns.motion-candidate"

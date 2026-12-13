@@ -40,9 +40,17 @@ def test_runs_declared_controls() -> None:
         "radius",
         "walk-permutation",
     ):
-        assert control in report["results"]
-    again = run_motion_falsification()
-    assert again["receipt_sha256"] == report["receipt_sha256"]
+        assert report["results"][control]["ok"]
+
+
+def test_bypassing_displacement_refutes_both_channel_controls(monkeypatch):
+    from ucns import motion
+
+    original = motion.build_lifted_displacement
+    monkeypatch.setattr(motion, "build_lifted_displacement",
+                        lambda *channels: original(0, 0, 0))
+    report = run_motion_falsification()
+    assert {"single-channel", "pair"} <= set(report["refuted"])
 
 
 def test_walk_permutation_changes_path_not_terminal() -> None:

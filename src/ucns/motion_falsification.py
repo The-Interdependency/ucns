@@ -5,7 +5,7 @@
 #   summary: runs the displacement controls plus the walk-permutation control against the motion candidate
 #   owner: Erin Spencer
 #   public_surface: SCHEMA, VERSION, MOTION_FALSIFIER_CONTROLS, MotionFalsificationError, MotionFalsificationReport, run_motion_falsification
-#   internal_surface: control execution, exact comparison, canonical receipt
+#   internal_surface: control execution, exact comparison
 #   auth_boundary: none
 #   storage_boundary: immutable records only
 #   network_boundary: none
@@ -49,9 +49,7 @@ unresolved.
 
 from __future__ import annotations
 
-import json
 from fractions import Fraction
-from hashlib import sha256
 from typing import Any
 
 from .lifted_displacement import LiftedDisplacementError, build_lifted_displacement
@@ -102,11 +100,12 @@ def run_motion_falsification() -> dict[str, Any]:
         "single-channel": ((7, 0, 0), (0, 11, 0), (0, 0, 13)),
         "pair": ((7, 11, 0), (7, 0, 13), (0, 11, 13)),
     }.items():
-        first = build_motion(walk)
-        second = build_motion(walk)
+        motion = build_motion(walk)
+        expected_turns = tuple(Fraction(sum(step), 157) for step in walk)
         results[control] = {
-            "ok": first.receipt_sha256 == second.receipt_sha256,
-            "detail": f"{walk} deterministic",
+            "ok": tuple(step.turn for step in motion.steps) == expected_turns
+            and motion.total_turn == sum(expected_turns),
+            "detail": f"{walk} advances by the exact channel sum at each step",
         }
 
     # frame control
@@ -175,13 +174,6 @@ def run_motion_falsification() -> dict[str, Any]:
         "refuted": [name for name, result in results.items() if not result["ok"]],
         "hmmm": _HMMM,
     }
-    payload["receipt_sha256"] = sha256(
-        json.dumps(
-            {key: value for key, value in payload.items() if key != "receipt_sha256"},
-            sort_keys=True,
-            separators=(",", ":"),
-        ).encode("utf-8")
-    ).hexdigest()
     return payload
 
 
