@@ -1,4 +1,4 @@
-# ratios: loc_comments=14:29 imports_exports=1:2 calls_definitions=6:2
+# ratios: loc_comments=25:33 imports_exports=1:3 calls_definitions=11:3
 """Exact Unicode bearings shared by geometry profiles. Use unicode_scalar_turn('ë')."""
 # === MODULE_BUILD ===
 # id: unicode_scalar_bearing
@@ -6,7 +6,7 @@
 #   module_kind: geometry
 #   summary: width-independent Unicode scalar admission and SPACE-relative turn
 #   owner: Erin Spencer
-#   public_surface: scalar_value, unicode_scalar_turn, SPACE_SCALAR, UNICODE_SCALAR_MODULUS
+#   public_surface: scalar_value, unicode_scalar_turn, scalar_from_turn, SPACE_SCALAR, UNICODE_SCALAR_MODULUS
 #   internal_surface: scalar validation and exact turn arithmetic
 #   auth_boundary: no authority assertion
 #   rollout: shared angular function for both encoding and placement profiles
@@ -48,4 +48,22 @@ def unicode_scalar_turn(character: str) -> Fraction:
     value = scalar_value(character)
     return Fraction((value - SPACE_SCALAR) % UNICODE_SCALAR_MODULUS,
                     UNICODE_SCALAR_MODULUS)
-# ratios: loc_comments=14:29 imports_exports=1:2 calls_definitions=6:2
+
+
+def scalar_from_turn(turn: Fraction) -> str:
+    """Recover one Unicode scalar from its exact SPACE-relative bearing.
+
+    Only exact scalar-bearing turns are admitted. The surrogate hole remains
+    unassigned and cannot be reconstructed.
+    """
+    if isinstance(turn, bool) or not isinstance(turn, Fraction):
+        raise ValueError("scalar-bearing turn must be an exact Fraction")
+    turn %= 1
+    value = turn * UNICODE_SCALAR_MODULUS
+    if value.denominator != 1:
+        raise ValueError("scalar-bearing turn must land on one Unicode scalar bearing")
+    scalar = (value.numerator + SPACE_SCALAR) % UNICODE_SCALAR_MODULUS
+    if 0xD800 <= scalar <= 0xDFFF:
+        raise ValueError("surrogate code points are not Unicode scalars")
+    return chr(scalar)
+# ratios: loc_comments=25:33 imports_exports=1:3 calls_definitions=11:3

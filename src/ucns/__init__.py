@@ -188,6 +188,7 @@ from .unicode_gonol import (
     unicode_glyph_gonol,
     unicode_scalar_turn,
 )
+from .scalar_bearing import scalar_from_turn
 from .visible_displacement import (
     SCHEMA as VISIBLE_DISPLACEMENT_SCHEMA,
     VERSION as VISIBLE_DISPLACEMENT_VERSION,
@@ -435,6 +436,7 @@ __all__ = list(dict.fromkeys([
     "build_unicode_scalar_frame",
     "unicode_glyph_gonol",
     "unicode_scalar_turn",
+    "scalar_from_turn",
     "pullback_circle_wave_trace",
     "radius_from_breadth",
     "replay_axis_circle_position",

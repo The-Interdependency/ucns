@@ -1,4 +1,4 @@
-# ratios: loc_comments=145:52 imports_exports=8:5 calls_definitions=73:25
+# ratios: loc_comments=145:53 imports_exports=8:5 calls_definitions=72:26
 # === MODULE_BUILD ===
 # id: ordinal_affixiation_geometry
 #   module_name: ordinal_affixiation
@@ -86,7 +86,6 @@ class Carrier:
     identities: tuple[str, ...]
     source: str
     _index: Mapping[str, int] = field(init=False, repr=False, compare=False, hash=False)
-    receipt: str = field(init=False)
 
     def __post_init__(self) -> None:
         if not isinstance(self.identities, tuple) or not self.identities:
@@ -98,8 +97,11 @@ class Carrier:
         if len(index) != len(self.identities):
             raise ValueError('duplicate carrier identity')
         object.__setattr__(self, '_index', MappingProxyType(index))
-        object.__setattr__(self, 'receipt', _digest(
-            ['ucns.ordinal-carrier.v1', self.source, self.identities]))
+
+    @property
+    def receipt(self) -> str:
+        """Only the legacy archive needs the source-qualified registry digest."""
+        return _digest(['ucns.ordinal-carrier.v1', self.source, self.identities])
 
     def index(self, identity: str) -> int:
         try:
@@ -233,4 +235,4 @@ def affixiate(identity: str, participants: tuple[Participant, ...], *,
               origin: str, relation: str, source: str) -> Construction:
     """Close the declared ordered participation using the operator's halving law."""
     return Construction(identity, participants, origin, relation, source)
-# ratios: loc_comments=145:52 imports_exports=8:5 calls_definitions=73:25
+# ratios: loc_comments=145:53 imports_exports=8:5 calls_definitions=72:26

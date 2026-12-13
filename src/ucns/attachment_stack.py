@@ -1,12 +1,12 @@
-# ratios: loc_comments=323:86 imports_exports=7:14 calls_definitions=168:53
+# ratios: loc_comments=426:110 imports_exports=8:17 calls_definitions=220:71
 # === MODULE_BUILD ===
 # id: ucns_attachment_stack
 #   module_name: attachment_stack
 #   module_kind: engine
 #   summary: exact expression geometry for recursive dyadic stacks and attachment views
 #   owner: Erin Spencer
-#   public_surface: Scalar, Direction, Point, Ray, Closed, DiskStack, AttachmentJoin, stack, join, common_view, attached_view, recover_common, attach, display
-#   internal_surface: canonical rational expression arithmetic and construction receipts
+#   public_surface: Scalar, Direction, Point, Ray, Closed, GeometricHistory, DiskStack, AttachmentJoin, stack, join, common_view, attached_view, recover_common, recover_scalar_rays, project_scalar_motion, attach, display
+#   internal_surface: exact displacement and orientation arithmetic; optional archival labels are not operands
 #   auth_boundary: none
 #   storage_boundary: immutable in-memory constructions; graph codec is separate
 #   network_boundary: none
@@ -22,12 +22,21 @@
 # id: attachment_stack_recurrence
 #   given: ordered primitive or explicitly bound closed participants
 #   then: each append halves earlier parent radii, advances their disk depths, and inherits the preceding placement heading and endpoint
+# id: attachment_geometry_without_evidence
+#   given: admitted turns, local radii and the selected geometric operations
+#   then: construction and direction algebra require no digest, source, record, identity label or child lookup
+# id: attachment_scalar_projection
+#   given: the rays of one direct scalar disc stack and its SPACE direction
+#   then: increasing dyadic radii and successive heading differences recover the exact scalar sequence, not a grouping claim
 # id: attachment_stack_views
 #   given: common-origin or attached-origin exact expressions and their root frame
 #   then: prefix sums and differences recover the same ordered local rays without glyph labels or a stored SPACE object
 # id: attachment_stack_closure
 #   given: closed participants including repeated interiors
 #   then: parent stacking retains each occurrence and unchanged child-local geometry; no closed bearing is chosen implicitly
+# id: attachment_scalar_motion
+#   given: an ordered sequence of scalar displacements and closed scalar stacks
+#   then: the actual unreduced additive displacements determine both the sum and scalar projection; neither is an inverse of the entire recursive structure
 # id: scalar_disc_stack_addition
 #   given: a disc stack of Unicode scalar occurrences and closed scalar stacks
 #   then: the same construction carries ordinal rays and the frame-scaled sum of its operands' complete vectors, including zero and repeated children
@@ -62,10 +71,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from fractions import Fraction
+from itertools import groupby
 import math
 
-from .scalar_bearing import unicode_scalar_turn
-from .ordinal_affixiation import Participant, _digest, _integer, _positive, _text
+from .scalar_bearing import scalar_from_turn, unicode_scalar_turn
+from .ordinal_affixiation import Participant, _integer, _positive, _text
 
 POLICIES = ('root-endpoint-v1', 'exit-heading-v1')
 
@@ -80,37 +90,73 @@ def _pair(value):
     return [value.numerator, value.denominator]
 
 
+@dataclass(frozen=True, slots=True)
+class _Endpoint:
+    """Exact nonzero vector up to positive scale, not a construction reference."""
+    terms: tuple
+
+    @property
+    def key(self):
+        return tuple((direction.key, length) for direction, length in self.terms)
+
+    def record(self):
+        return Point(self.terms).record()
+
+
+def _factor_terms(items):
+    if not isinstance(items, tuple):
+        raise TypeError('endpoint factors must be a tuple')
+    for item in items:
+        if not isinstance(item, tuple) or len(item) != 2:
+            raise ValueError('invalid endpoint factor')
+        vector, power = item
+        if type(power) is not int:
+            raise TypeError('integer power required')
+        if isinstance(vector, _Endpoint):
+            yield vector, power
+            continue
+        if not isinstance(vector, (GeometricHistory, DiskStack, AttachmentJoin)):
+            raise TypeError('closed construction required')
+        if vector.endpoint_nonzero() is not True:
+            raise ValueError('ENDPOINT_DIRECTION_REQUIRES_NONZERO_PROOF')
+        # Discard the source construction here. Only a nonzero displacement
+        # enters the direction algebra. Opposite directions subtract exactly.
+        terms = _add_points((vector.endpoint,)).terms
+        if not terms:
+            raise ValueError('ENDPOINT_DIRECTION_REQUIRES_NONZERO_PROOF')
+        scale = abs(terms[0][1])
+        yield _Endpoint(tuple((d, q / scale) for d, q in terms)), power
+
+
 @dataclass(frozen=True, slots=True, eq=False)
 class Direction:
-    """Unit complex expression: rational turn times normalized endpoint factors.
-
-    Endpoint references retain actual closed constructions. Multiplication and
-    inverse combine factors exactly; this does not equate unrelated expressions.
-    """
+    """Rational turn times normalized, exact displacement factors only."""
     turn: Fraction = Fraction(0)
     endpoints: tuple = ()
 
     def __post_init__(self):
-        turn = _fraction(self.turn) % 1
-        if not isinstance(self.endpoints, tuple):
-            raise TypeError('endpoint factors must be a tuple')
-        factors = {}
-        for item in self.endpoints:
-            if not isinstance(item, tuple) or len(item) != 2:
-                raise ValueError('invalid endpoint factor')
-            interior, power = item
-            if not isinstance(interior, (DiskStack, AttachmentJoin)) or type(power) is not int:
-                raise TypeError('factor requires a closed construction and integer power')
-            if interior.endpoint_nonzero() is not True:
-                raise ValueError('ENDPOINT_DIRECTION_REQUIRES_NONZERO_PROOF')
-            prior = factors.get(interior.receipt, (interior, 0))
-            factors[interior.receipt] = (interior, prior[1] + power)
-        object.__setattr__(self, 'turn', turn)
-        object.__setattr__(self, 'endpoints', tuple(factors[k] for k in sorted(factors) if factors[k][1]))
+        turn = _fraction(self.turn)
+        factors = []
+        for vector, power in _factor_terms(self.endpoints):
+            if len(vector.terms) == 1:
+                # Unit(r u) = u for r > 0. A negative coefficient reverses u.
+                (direction, length), = vector.terms
+                turn += power * (direction.turn + (Fraction(1, 2) if length < 0 else 0))
+                factors.extend((v, p * power) for v, p in direction.endpoints)
+            else:
+                factors.append((vector, power))
+        factors.sort(key=lambda item: item[0].key)
+        reduced = []
+        for vector, terms in groupby(factors, key=lambda item: item[0]):
+            power = sum(p for _, p in terms)
+            if power:
+                reduced.append((vector, power))
+        object.__setattr__(self, 'turn', turn % 1)
+        object.__setattr__(self, 'endpoints', tuple(reduced))
 
     @property
     def key(self):
-        return self.turn, tuple((obj.receipt, power) for obj, power in self.endpoints)
+        return self.turn, tuple((v.key, p) for v, p in self.endpoints)
 
     def __eq__(self, other):
         return isinstance(other, Direction) and self.key == other.key
@@ -124,11 +170,11 @@ class Direction:
         return Direction(self.turn + other.turn, self.endpoints + other.endpoints)
 
     def inverse(self):
-        return Direction(-self.turn, tuple((obj, -power) for obj, power in self.endpoints))
+        return Direction(-self.turn, tuple((v, -p) for v, p in self.endpoints))
 
     def record(self):
         return {'turn': _pair(self.turn),
-                'unit_endpoints': [[obj.receipt, power] for obj, power in self.endpoints]}
+                'unit_endpoints': [[v.record(), p] for v, p in self.endpoints]}
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,13 +185,18 @@ class Point:
     def __post_init__(self):
         if not isinstance(self.terms, tuple):
             raise TypeError('terms must be a tuple')
-        terms = {}
+        terms = []
         for direction, coefficient in self.terms:
             if not isinstance(direction, Direction):
                 raise TypeError('term direction must be a Direction')
-            terms[direction] = terms.get(direction, Fraction(0)) + _fraction(coefficient)
-        object.__setattr__(self, 'terms', tuple(sorted(
-            ((d, q) for d, q in terms.items() if q), key=lambda term: term[0].key)))
+            terms.append((direction, _fraction(coefficient)))
+        terms.sort(key=lambda item: item[0].key)
+        reduced = []
+        for direction, group in groupby(terms, key=lambda item: item[0]):
+            coefficient = sum(q for _, q in group)
+            if coefficient:
+                reduced.append((direction, coefficient))
+        object.__setattr__(self, 'terms', tuple(reduced))
 
     def __add__(self, other):
         if not isinstance(other, Point):
@@ -196,24 +247,27 @@ class Ray:
         return {'radius': _pair(self.radius), 'heading': self.heading.record()}
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, init=False)
 class Scalar:
-    """A scalar-bearing primitive for a dyadic stack. Use Scalar('ë')."""
-    identity: str
-    turn: Fraction = field(init=False)
+    """Admit a scalar once. The exact turn is its entire stored state."""
+    turn: Fraction
 
-    def __post_init__(self):
-        object.__setattr__(self, 'turn', unicode_scalar_turn(self.identity))
+    def __init__(self, identity: str):
+        object.__setattr__(self, 'turn', unicode_scalar_turn(identity))
+
+    @property
+    def identity(self):
+        return scalar_from_turn(self.turn)
 
 
 @dataclass(frozen=True, slots=True)
 class Closed:
     """An atomic participant retaining its interior and explicit candidate binding."""
-    interior: DiskStack | AttachmentJoin
+    interior: GeometricHistory | DiskStack | AttachmentJoin
     bearing: str
 
     def __post_init__(self):
-        if not isinstance(self.interior, (DiskStack, AttachmentJoin)):
+        if not isinstance(self.interior, (GeometricHistory, DiskStack, AttachmentJoin)):
             raise TypeError('an already closed native construction is required')
         if self.bearing not in POLICIES:
             raise ValueError('CLOSED_BEARING_POLICY_REQUIRED')
@@ -221,50 +275,83 @@ class Closed:
     @property
     def direction(self):
         if self.bearing == 'exit-heading-v1':
-            return self.interior.exit_heading
+            return self.interior.history.exit_heading
         # A finite dyadic stack cannot have a zero endpoint: its newest radius
         # exceeds the sum of every earlier radius, regardless of directions.
-        return Direction(endpoints=((self.interior, 1),))
+        return Direction(endpoints=((self.interior.history, 1),))
 
 
-@dataclass(frozen=True, slots=True, eq=False)
-class DiskStack:
-    identity: str
-    participants: tuple
-    relation: str
-    source: str
-    radius: Fraction = Fraction(1)
-    receipt: str = field(init=False)
-    rays: tuple = field(init=False, repr=False)
-    _scalar_sum: Point | None = field(init=False, repr=False)
+@dataclass(frozen=True, slots=True)
+class GeometricHistory:
+    """Placement and additive motion only. This projection can lose grouping.
+
+    A dyadic frame has a common radius. A rigid terminal join retains the
+    placement radii without a common frame contraction. Neither needs labels.
+    """
+    radius: Fraction | None
+    rays: tuple[Ray, ...]
+    additive_path: tuple[Ray, ...] | None
 
     def __post_init__(self):
-        for name in ('identity', 'relation', 'source'):
-            _text(getattr(self, name), name)
-        object.__setattr__(self, 'radius', _positive(self.radius))
-        if not isinstance(self.participants, tuple) or not self.participants:
+        if not isinstance(self.rays, tuple) or not self.rays or not all(isinstance(r, Ray) for r in self.rays):
+            raise ValueError('NONEMPTY_RAYS_REQUIRED')
+        if self.radius is not None:
+            radius = _positive(self.radius)
+            object.__setattr__(self, 'radius', radius)
+            if self.rays[-1].radius * 2 != radius or any(
+                    b.radius != 2 * a.radius for a, b in zip(self.rays, self.rays[1:])):
+                raise ValueError('DYADIC_RADIUS_SEQUENCE_REQUIRED')
+        if self.additive_path is not None and (
+                not isinstance(self.additive_path, tuple) or not self.additive_path or
+                any(not isinstance(r, Ray) or r.heading.endpoints for r in self.additive_path)):
+            raise ValueError('SCALAR_DISPLACEMENT_REQUIRED')
+
+    @property
+    def history(self):
+        return self
+
+    @classmethod
+    def stack(cls, operands, *, radius=1):
+        """Apply dyadic placement and propagate unreduced scalar displacements."""
+        radius = _positive(radius)
+        if not isinstance(operands, tuple) or not operands:
             raise ValueError('nonempty immutable participants required')
         heading, rays = Direction(), []
-        addends = []
-        n = len(self.participants)
-        for i, part in enumerate(self.participants):
-            if isinstance(part, Participant) and part.interior is None:
-                direction = Direction(part.carrier.turn(part.identity))
+        motion = []
+        n = len(operands)
+        for i, part in enumerate(operands):
+            if isinstance(part, Direction):
+                direction = part
+                motion = None  # A registry position is not a Unicode scalar.
             elif isinstance(part, Scalar):
                 direction = Direction(part.turn)
-                addends.append(Point(((direction, 1),)))
+                if motion is not None:
+                    motion.append(Ray(radius, direction))
             elif isinstance(part, Closed):
                 direction = part.direction
-                if isinstance(part.interior, DiskStack) and part.interior._scalar_sum is not None:
-                    addends.append(part.interior._scalar_sum)
+                if motion is not None:
+                    child = part.interior.history
+                    path = child.additive_path
+                    if path is None or child.radius is None:
+                        motion = None
+                    elif radius == 1:
+                        motion.extend(path)
+                    else:
+                        motion.extend(Ray(radius * r.radius, r.heading) for r in path)
             else:
                 raise TypeError('declared primitive or explicitly bound closed stack required')
             heading = heading.compose(direction)
-            rays.append(Ray(self.radius / (1 << (n - i)), heading))
-        object.__setattr__(self, 'rays', tuple(rays))
-        scalar_sum = _add_points(addends).scaled(self.radius) if len(addends) == n else None
-        object.__setattr__(self, '_scalar_sum', scalar_sum)
-        object.__setattr__(self, 'receipt', _digest(self.record()))
+            rays.append(Ray(radius / (1 << (n - i)), heading))
+        return cls(radius, tuple(rays), None if motion is None else tuple(motion))
+
+    @classmethod
+    def join(cls, incoming, outgoing):
+        """Rigid terminal attachment, not a new dyadic frame."""
+        if not isinstance(incoming, cls) or not isinstance(outgoing, cls):
+            raise TypeError('geometric histories required')
+        rays = incoming.rays + common_view(outgoing, space=incoming.exit_heading)
+        a, b = incoming.additive_path, outgoing.additive_path
+        return cls(None, rays, None if a is None or b is None else a + b)
 
     @property
     def exit_heading(self):
@@ -272,101 +359,26 @@ class DiskStack:
 
     @property
     def endpoint(self):
-        return sum((ray.vector for ray in self.rays), Point())
+        return Point(tuple((ray.heading, ray.radius) for ray in self.rays))
 
     @property
     def additive_resultant(self):
         """For scalar stacks, R times the sum of unit scalar vectors and whole child sums."""
-        if self._scalar_sum is None:
+        if self.radius is None or self.additive_path is None:
             raise ValueError('SCALAR_STACK_ADDITION_REQUIRED')
-        return self._scalar_sum
-
-    def depth(self, ordinal):
-        _integer(ordinal, 'ordinal')
-        if ordinal >= len(self.rays):
-            raise IndexError('ordinal outside stack')
-        return len(self.rays) - ordinal
-
-    def append(self, participant, *, identity, source):
-        return stack(identity, self.participants + (participant,),
-                     relation=self.relation, source=source, radius=self.radius)
+        return _add_points(ray.vector for ray in self.additive_path)
 
     def recover(self):
-        """Iterative primitive recovery preserves multiplicity across nesting."""
-        return _recover(self)
-
-    def endpoint_nonzero(self):
-        return True  # Strict newest-ray dominance, independently of directions.
-
-    def record(self):
-        parts = []
-        for part in self.participants:
-            if isinstance(part, Closed):
-                parts.append({'kind': 'closed', 'interior': part.interior.receipt, 'bearing': part.bearing})
-            elif isinstance(part, Scalar):
-                parts.append({'kind': 'scalar', 'identity': part.identity})
-            else:
-                parts.append({'kind': 'primitive', 'carrier': part.carrier.receipt, 'identity': part.identity})
-        return {'schema': 'ucns.attachment-stack.v1', 'identity': self.identity,
-                'relation': self.relation, 'source': self.source,
-                'radius': _pair(self.radius), 'participants': parts}
-
-
-def stack(identity, participants, *, relation, source, radius=Fraction(1)):
-    """Close the same ordered dyadic operation at any declared consuming scale."""
-    return DiskStack(identity, participants, relation, source, radius)
-
-
-def _recover(root):
-    result, pending = [], [root]
-    while pending:
-        part = pending.pop()
-        if isinstance(part, DiskStack):
-            pending.extend(reversed(part.participants))
-        elif isinstance(part, AttachmentJoin):
-            pending.extend((part.right, part.left))
-        elif isinstance(part, Closed):
-            pending.append(part.interior)
-        else:
-            result.append(part.identity)
-    return tuple(result)
-
-
-@dataclass(frozen=True, slots=True, eq=False)
-class AttachmentJoin:
-    """Closed terminal attachment retaining both components without contraction."""
-    identity: str
-    left: DiskStack | AttachmentJoin
-    right: DiskStack | AttachmentJoin
-    relation: str
-    source: str
-    rays: tuple = field(init=False, repr=False)
-    receipt: str = field(init=False)
-
-    def __post_init__(self):
-        for name in ('identity', 'relation', 'source'):
-            _text(getattr(self, name), name)
-        if not all(isinstance(x, (DiskStack, AttachmentJoin)) for x in (self.left, self.right)):
-            raise TypeError('closed native components required')
-        object.__setattr__(self, 'rays', self.left.rays + common_view(self.right, space=self.left.exit_heading))
-        object.__setattr__(self, 'receipt', _digest(self.record()))
-
-    @property
-    def exit_heading(self):
-        return self.rays[-1].heading
-
-    @property
-    def endpoint(self):
-        return sum((ray.vector for ray in self.rays), Point())
-
-    def recover(self):
-        return _recover(self)
+        """Scalar projection only. No label fallback and no grouping inference."""
+        if self.additive_path is None:
+            raise ValueError('SCALAR_MOTION_REQUIRED')
+        return project_scalar_motion(self.additive_path)
 
     def record(self):
-        return {'schema': 'ucns.attachment-join.v1', 'identity': self.identity,
-                'relation': self.relation, 'source': self.source,
-                'left': self.left.receipt, 'right': self.right.receipt,
-                'attachment_ordinal': len(self.left.rays) - 1}
+        """Only exact geometry; equal projections need not imply equal interiors."""
+        return {'radius': None if self.radius is None else _pair(self.radius),
+                'rays': [r.record() for r in self.rays],
+                'motion': None if self.additive_path is None else [r.record() for r in self.additive_path]}
 
     def endpoint_nonzero(self):
         """Exact sufficient proof; unresolved algebra never becomes a unit vector.
@@ -394,14 +406,161 @@ class AttachmentJoin:
         return any(q != coefficients[-1] for q in coefficients[:-1])
 
 
-def join(identity, left, right, *, relation, source):
+@dataclass(frozen=True, slots=True, eq=False)
+class DiskStack:
+    identity: str | None
+    participants: tuple
+    relation: str | None
+    source: str | None
+    radius: Fraction = Fraction(1)
+    rays: tuple = field(init=False, repr=False)
+    additive_path: tuple[Ray, ...] | None = field(init=False, repr=False)
+
+    def __post_init__(self):
+        for name in ('identity', 'relation', 'source'):
+            if getattr(self, name) is not None:
+                _text(getattr(self, name), name)
+        object.__setattr__(self, 'radius', _positive(self.radius))
+        if not isinstance(self.participants, tuple) or not self.participants:
+            raise ValueError('nonempty immutable participants required')
+        # Convert historical registry positions only at the input boundary.
+        admitted = tuple(Direction(p.carrier.turn(p.identity))
+                         if isinstance(p, Participant) and p.interior is None else p
+                         for p in self.participants)
+        path = GeometricHistory.stack(admitted, radius=self.radius)
+        object.__setattr__(self, 'rays', path.rays)
+        object.__setattr__(self, 'additive_path', path.additive_path)
+
+    @property
+    def history(self):
+        return GeometricHistory(self.radius, self.rays, self.additive_path)
+
+    @property
+    def exit_heading(self):
+        return self.history.exit_heading
+
+    @property
+    def endpoint(self):
+        return self.history.endpoint
+
+    @property
+    def additive_resultant(self):
+        return self.history.additive_resultant
+
+    def depth(self, ordinal):
+        _integer(ordinal, 'ordinal')
+        if ordinal >= len(self.rays):
+            raise IndexError('ordinal outside stack')
+        return len(self.rays) - ordinal
+
+    def append(self, participant, *, identity=None, source=None):
+        return stack(identity, self.participants + (participant,),
+                     relation=self.relation, source=source, radius=self.radius)
+
+    def recover(self):
+        """Project scalars from motion. This does not infer nesting from a sum."""
+        return self.history.recover()
+
+    def endpoint_nonzero(self):
+        return self.history.endpoint_nonzero()
+
+    def record(self):
+        """Project motion and placement, never the composition tree."""
+        return self.history.record()
+
+
+def stack(identity=None, participants=(), *, relation=None, source=None, radius=Fraction(1)):
+    """Close the same ordered dyadic operation at any declared consuming scale."""
+    return DiskStack(identity, participants, relation, source, radius)
+
+
+def recover_scalar_rays(rays, *, space=Direction()):
+    """Invert a direct scalar frame only. A ray view cannot certify its domain.
+
+    The radius, not the container order, fixes each occurrence. The relative
+    heading undoes composition even when the previous turn wrapped through SPACE.
+    """
+    if not isinstance(space, Direction):
+        raise TypeError('SPACE direction required')
+    rays = tuple(rays)
+    if not rays or not all(isinstance(ray, Ray) for ray in rays):
+        raise ValueError('NONEMPTY_RAYS_REQUIRED')
+    result = []
+    previous, radius = space, None
+    for ray in sorted(rays, key=lambda r: r.radius):
+        if radius is not None and ray.radius != 2 * radius:
+            raise ValueError('DYADIC_RADIUS_SEQUENCE_REQUIRED')
+        local = ray.heading.compose(previous.inverse())
+        if local.endpoints:
+            raise ValueError('DIRECT_SCALAR_BEARING_REQUIRED')
+        result.append(scalar_from_turn(local.turn))
+        previous, radius = ray.heading, ray.radius
+    return tuple(result)
+
+
+def project_scalar_motion(path):
+    """Read absolute scalar directions from the ordered path before vector reduction."""
+    result = []
+    for ray in path:
+        if not isinstance(ray, Ray) or ray.heading.endpoints:
+            raise ValueError('SCALAR_DISPLACEMENT_REQUIRED')
+        result.append(scalar_from_turn(ray.heading.turn))
+    if not result:
+        raise ValueError('EMPTY_SCALAR_PATH')
+    return tuple(result)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class AttachmentJoin:
+    """Closed terminal attachment retaining both components without contraction."""
+    identity: str | None
+    left: DiskStack | AttachmentJoin
+    right: DiskStack | AttachmentJoin
+    relation: str | None
+    source: str | None
+    rays: tuple = field(init=False, repr=False)
+    additive_path: tuple[Ray, ...] | None = field(init=False, repr=False)
+
+    def __post_init__(self):
+        for name in ('identity', 'relation', 'source'):
+            if getattr(self, name) is not None:
+                _text(getattr(self, name), name)
+        if not all(isinstance(x, (DiskStack, AttachmentJoin)) for x in (self.left, self.right)):
+            raise TypeError('closed native components required')
+        path = GeometricHistory.join(self.left.history, self.right.history)
+        object.__setattr__(self, 'rays', path.rays)
+        object.__setattr__(self, 'additive_path', path.additive_path)
+
+    @property
+    def history(self):
+        return GeometricHistory(None, self.rays, self.additive_path)
+
+    @property
+    def exit_heading(self):
+        return self.history.exit_heading
+
+    @property
+    def endpoint(self):
+        return self.history.endpoint
+
+    def recover(self):
+        return self.history.recover()
+
+    def record(self):
+        return self.history.record()
+
+    def endpoint_nonzero(self):
+        return self.history.endpoint_nonzero()
+
+
+def join(identity=None, left=None, right=None, *, relation=None, source=None):
     """Close an explicitly declared terminal join; never split domain input."""
     return AttachmentJoin(identity, left, right, relation, source)
 
 
 def common_view(construction, *, space=Direction()):
     """One displayed origin; root SPACE stays explicit in the caller's view."""
-    if not isinstance(construction, (DiskStack, AttachmentJoin)):
+    if not isinstance(construction, (GeometricHistory, DiskStack, AttachmentJoin)):
         raise TypeError('closed native construction required')
     return tuple(Ray(ray.radius, space.compose(ray.heading)) for ray in construction.rays)
 
@@ -446,15 +605,21 @@ def attach(left, ordinal, right):
 def display(point):
     """Lossy complex coordinate; raises on underflow/overflow/zero normalization.
 
-    Endpoint evaluation uses a stack to avoid Python recursion depth limits.
-    Exact expressions and child references remain the authoritative result.
+    Evaluate the expression by postorder, without a child registry.
     """
     if not isinstance(point, Point):
         raise TypeError('Point required')
-    cache, work = {}, []
-    for direction, _q in point.terms:
-        work.extend((child, False) for child, _power in direction.endpoints)
-    def evaluate(vector):
+    work, values = [(point, False)], []
+    while work:
+        vector, ready = work.pop()
+        if not ready:
+            work.append((vector, True))
+            for direction, _ in reversed(vector.terms):
+                work.extend((factor, False) for factor, _ in reversed(direction.endpoints))
+            continue
+        size = sum(len(d.endpoints) for d, _ in vector.terms)
+        factors = iter(values[len(values) - size:])
+        del values[len(values) - size:]
         terms = []
         for direction, q in vector.terms:
             value = float(q)
@@ -465,28 +630,14 @@ def display(point):
                 raise ArithmeticError('DISPLAY_RANGE; exact turn rounded to zero')
             angle = math.tau * turn
             factor = complex(math.cos(angle), math.sin(angle))
-            for child, power in direction.endpoints:
-                factor *= cache[child.receipt] ** power
+            for _, power in direction.endpoints:
+                factor *= next(factors) ** power
             terms.append(value * factor)
         result = complex(math.fsum(v.real for v in terms), math.fsum(v.imag for v in terms))
         if not math.isfinite(result.real) or not math.isfinite(result.imag):
             raise ArithmeticError('DISPLAY_RANGE; use exact expressions')
         if terms and result == 0:
             raise ArithmeticError('DISPLAY_COLLAPSE; use exact expressions')
-        return result
-    while work:
-        child, ready = work.pop()
-        if child.receipt in cache:
-            continue
-        if not ready:
-            work.append((child, True))
-            for ray in child.rays:
-                work.extend((obj, False) for obj, _power in ray.heading.endpoints if obj.receipt not in cache)
-        else:
-            scale = max(ray.radius for ray in child.rays)
-            value = evaluate(child.endpoint.scaled(1 / scale))
-            if abs(value) == 0:
-                raise ArithmeticError('DISPLAY_ZERO_DIRECTION; exact endpoint is nonzero')
-            cache[child.receipt] = value / abs(value)
-    return evaluate(point)
-# ratios: loc_comments=323:86 imports_exports=7:14 calls_definitions=168:53
+        values.append(result / abs(result) if isinstance(vector, _Endpoint) else result)
+    return values[0]
+# ratios: loc_comments=426:110 imports_exports=8:17 calls_definitions=220:71
