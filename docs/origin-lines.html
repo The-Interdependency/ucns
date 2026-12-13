@@ -11,14 +11,14 @@ header{padding-top:22px;padding-bottom:20px}header b{font-size:18px;letter-spaci
 h1,h2,h3{font-family:Georgia,serif;font-weight:normal;text-wrap:balance;line-height:1.08;letter-spacing:-.032em;margin:.2em 0 .45em}h1{font-size:clamp(43px,6.7vw,76px)}h2{font-size:clamp(29px,4.1vw,43px)}h3{font-size:23px;letter-spacing:-.02em;margin:1em 0 .35em}
 p{margin:.55em 0 .9em}b,strong{font-weight:680}em{color:var(--a)}a{color:var(--a);text-decoration-thickness:1px;text-underline-offset:3px}code,.mono{font-family:var(--mono);overflow-wrap:anywhere}.top{border-top:1px solid var(--ink);padding:34px 0 28px;display:grid;grid-template-columns:1fr 1.1fr;align-items:center;gap:clamp(22px,4vw,44px)}.top p{font-size:18px;line-height:1.5;margin-bottom:0}.hero{background:#113b3e;color:#fcfcf5;border-radius:6px;padding:18px clamp(14px,2vw,23px);box-shadow:0 5px 0 #d6e0d7}.hero small{color:#a2ded2}.hero svg{width:100%;display:block;margin:2px 0}.hero p{font-size:14px;color:#d5ebe5;margin:0}
 section{padding:29px 0;border-top:1px solid var(--line)}.panel{background:var(--white);border:1px solid var(--line);padding:clamp(14px,2.5vw,25px);border-radius:6px}
-button,input,select{font:inherit;color:inherit;min-height:44px;border:1px solid #a6bbb2;background:var(--white);border-radius:5px;padding:8px 12px;max-width:100%}
-button{font-size:15px;cursor:pointer;font-weight:610}button:active{transform:translateY(1px)}button:hover{background:#e5efe8}button:disabled{opacity:.48;cursor:default}button.primary{background:var(--a);color:white;border-color:var(--a)}button.danger{color:var(--hot);border-color:#cfaa99}button:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid #dc7a52;outline-offset:3px}
-.row{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin:.55em 0}input{min-width:110px;flex:1;font-family:var(--mono)}.presets{display:flex;flex-wrap:wrap;gap:6px;margin:.8em 0 4px}.presets button{padding:6px 10px;min-height:38px;font:600 14px var(--mono)}
+button,input,textarea,select{font:inherit;color:inherit;min-height:44px;border:1px solid #a6bbb2;background:var(--white);border-radius:5px;padding:8px 12px;max-width:100%}
+button{font-size:15px;cursor:pointer;font-weight:610}button:active{transform:translateY(1px)}button:hover{background:#e5efe8}button:disabled{opacity:.48;cursor:default}button.primary{background:var(--a);color:white;border-color:var(--a)}button.danger{color:var(--hot);border-color:#cfaa99}button:focus-visible,summary:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #dc7a52;outline-offset:3px}
+.row{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin:.55em 0}input,textarea{min-width:110px;flex:1;font-family:var(--mono)}.presets{display:flex;flex-wrap:wrap;gap:6px;margin:.8em 0 4px}.presets button{padding:6px 10px;min-height:38px;font:600 14px var(--mono)}
 .sub{font-size:14px;color:var(--muted)}#error,.warn{color:var(--hot);font-weight:570}#error:empty{display:none}.cols{display:grid;grid-template-columns:1fr 1fr;gap:clamp(18px,4vw,40px);margin-top:19px;align-items:center}.cols>*{min-width:0}#view{font:600 clamp(21px,3.4vw,33px)/1.35 var(--mono);color:var(--a);min-height:45px;overflow-wrap:anywhere;margin:.28em 0 .4em;white-space:pre-wrap;unicode-bidi:plaintext}
 svg text{font-family:var(--mono)}#picture{margin:auto;max-width:350px}#picture svg{width:100%;display:block;max-height:335px}#picture:empty{display:none}
 #rads{font:16px/1.6 var(--mono);overflow-wrap:anywhere;margin:.3em 0 1em}#values{max-height:320px;overflow:auto;font:13px/1.6 var(--mono);white-space:pre;color:var(--ink)}
 details{border-top:1px solid var(--line);padding:10px 0}summary{font-weight:640;cursor:pointer;font-size:16px;padding:7px 0}details p,li{font-size:16px;max-width:76ch}li+li{margin-top:9px}ol,ul{padding-left:23px}details>.inner{max-width:76ch}blockquote{margin:14px 0;padding:4px 0 4px 17px;border-left:3px solid var(--a);font:22px/1.35 Georgia,serif}.note{background:#e9efe8;padding:14px 17px;margin-top:18px;border-left:3px solid var(--a)}.note p{margin:0}.equation{margin:10px 0;font:15px/1.8 var(--mono);background:#e8efe9;border-radius:4px;padding:12px 14px;overflow-wrap:anywhere}.bottom{font-size:15px}.bottom p{max-width:73ch}footer{font-size:13px;color:var(--muted);padding-bottom:32px}
-@media(max-width:720px){.top,.cols{grid-template-columns:minmax(0,1fr);gap:17px}.top{padding:22px 0}.top p{font-size:16px}.hero p{font-size:14px}.hero{max-width:470px}.hero svg{max-height:155px}section{padding:21px 0}header{padding-top:13px;padding-bottom:13px}body{font-size:16px}.kicker,small,.eyebrow{font-size:11px}.panel{padding:13px}.row button{font-size:14px}#picture{max-width:285px}}@media(max-width:376px){.row input{flex-basis:100%}.row button{padding:8px}.presets button{padding:6px 9px}}@media print{button,input,.presets,.row,#raw{display:none}.top,.cols{break-inside:avoid}body{background:white}.hero{print-color-adjust:exact}}
+@media(max-width:720px){.top,.cols{grid-template-columns:minmax(0,1fr);gap:17px}.top{padding:22px 0}.top p{font-size:16px}.hero p{font-size:14px}.hero{max-width:470px}.hero svg{max-height:155px}section{padding:21px 0}header{padding-top:13px;padding-bottom:13px}body{font-size:16px}.kicker,small,.eyebrow{font-size:11px}.panel{padding:13px}.row button{font-size:14px}#picture{max-width:285px}}@media(max-width:376px){.row textarea{flex-basis:100%}.row button{padding:8px}.presets button{padding:6px 9px}}@media print{button,input,.presets,.row,#raw{display:none}.top,.cols{break-inside:avoid}body{background:white}.hero{print-color-adjust:exact}}
 </style></head><body>
 <header><b>UCNS</b><span class="kicker">Geometry study &nbsp; / &nbsp; 13 Dec 2026</span></header>
 <main>
@@ -37,8 +37,8 @@ details{border-top:1px solid var(--line);padding:10px 0}summary{font-weight:640;
 <h2>Can the shape give it back?</h2>
 <p>Build from text, clear the entry, then shuffle the lines. Only dot products of the final lines and their marks reach the inverse. It has to find the order and every enclosing group.</p>
 <div class="panel">
-<form id="form"><label for="source" class="sub">Up to 32 Unicode scalars, including spaces</label>
-<div class="row"><input type="text" id="source" placeholder="Your words" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="none"><button class="primary" type="submit">Build &amp; clear</button></div></form>
+<form id="form"><label for="source" class="sub">Up to 32 Unicode scalars, including spaces. The browser treats line breaks as LF.</label>
+<div class="row"><textarea rows="2" id="source" placeholder="Your words" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="none"></textarea><button class="primary" type="submit">Build &amp; clear</button></div></form>
 <div class="presets" id="cases"></div>
 <div class="sub">␠ means one SPACE. The vertical bar places a cut between two participants. ⋈ joins two closed parts without halving their local spans.</div>
 <noscript><p>Open this file in a browser with JavaScript to run the experiments. The derivation and the findings are below.</p></noscript>
@@ -327,21 +327,22 @@ function matrixView(G,z){
   const labels=Array.from(visible(show(z,true)));
   const N=286/n,sz=Math.min(18,N*.64);
   let s='<svg viewBox="0 0 337 336" role="img" aria-label="Common origin directions after geometric ordering">';
-  let levels=[...new Set(K.flatMap((row,i)=>row.map((x,j)=>(i===j?x.sub(I):x).toString())))];
-  let vs=K.flatMap((row,i)=>row.map((x,j)=>(i===j?x.sub(I):x).num()));
-  let lo=Math.min(...vs),hi=Math.max(...vs);
+  const outer=minK(K);
+  let hasInnerPair=false;
   for(let i=0;i<n;i++){
     let a=35+N*(i+.5),v=esc(labels[i]);
     s+='<g font-size="'+sz+'" text-anchor="middle" fill="#123a3b"><text x="'+a+'" y="23">'+v+'</text><text x="17" y="'+(a+sz*.34)+'">'+v+'</text></g>';
     for(let j=0;j<n;j++){
-      let t=K[i][j].sub(i===j?I:Z),q=hi===lo ? .6 :(t.num()-lo)/(hi-lo);
-      let c=i===j?'#124b4c':q>.04?'#158479':'#e5eee9';
-      s+='<rect x="'+(35+j*N+1)+'" y="'+(35+i*N+1)+'" width="'+(N-2)+'" height="'+(N-2)+'" rx="'+Math.min(5,N*.12)+'" fill="'+c+'" fill-opacity="'+(i===j||q<.04?1:.58+.42*q)+'"><title>'+t+'</title></rect>';
-      if(n<=5&&String(t).length<7)s+='<text x="'+(35+(j+.5)*N)+'" y="'+(a+4.7)+'" font-size="'+Math.min(15,N/4.6)+'" text-anchor="middle" fill="'+(i===j||q>.04?'white':'#254b4d')+'">'+t+'</text>';
+      const t=K[i][j].sub(i===j?I:Z);
+      const innerPair=i!==j && t.gt(outer);
+      if(innerPair)hasInnerPair=true;
+      const c=i===j?'#124b4c':innerPair?'#087568':'#e5eee9';
+      s+='<rect x="'+(35+j*N+1)+'" y="'+(35+i*N+1)+'" width="'+(N-2)+'" height="'+(N-2)+'" rx="'+Math.min(5,N*.12)+'" fill="'+c+'"><title>'+t+'</title></rect>';
+      if(n<=5&&String(t).length<7)s+='<text x="'+(35+(j+.5)*N)+'" y="'+(a+4.7)+'" font-size="'+Math.min(15,N/4.6)+'" text-anchor="middle" fill="'+(i===j||innerPair?'white':'#254b4d')+'">'+t+'</text>';
     }
   }
   el('picture').innerHTML=s+'</svg>';
-  el('caption').textContent='Shared projection after recovery. The diagonal excludes each line’s own unit. '+(levels.length===1?'All contributions have the same depth.':'Pale cells share the outer direction alone. Stronger overlaps reveal inner groups.');
+  el('caption').textContent='Shared projection after recovery. The diagonal excludes each line’s own unit. '+(n===1?'One line has no pairwise contacts.':hasInnerPair?'Pale pairs share only the outer direction. Teal pairs lie inside the same child.':'All pairs share only the outer direction.');
 }
 let current=null;
 function render(removed=false){

@@ -8,7 +8,7 @@ Research candidate, 13 December 2026. Based on Erin Patrick Spencer’s directio
 
 ## Use
 
-Download [the interactive geometry](origin-lines.html) and open the file in a modern browser. It runs offline. Compare the last two cuts, shuffle the lines and remove the outer axis. The page accepts up to 32 Unicode scalars. The Python module has no fixed length limit. Both use exact rational products.
+Download [the interactive geometry](origin-lines.html) and open the file in a modern browser. It runs offline. Compare the last two cuts, shuffle the lines and remove the outer axis. The page accepts up to 32 Unicode scalars. Its text area converts line breaks to LF. To keep a literal CR or CRLF, supply those scalars directly in Python. The Python module has no fixed length limit. Both use exact rational products.
 
 From the repository root with the UCNS environment installed, run
 
