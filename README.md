@@ -282,12 +282,12 @@ to a recursive construction and interpreting code relationships remain `hmmm`.
 
 [`unicode_recursive`](docs/unicode-recursion.md) closes glyphs, scalar frames and
 already completed frames under the same native object contract. Child interiors,
-occurrence order and provenance remain recoverable at every depth. Parent origins
+occurrence order and rotations survive export. Provenance stays external. Parent origins
 share one exact radius; declared bearings and rotations give reversible native
 local-frame placement. The default recursive operation now adds the complete
 native geometric results without new bearings; `unicode_resultant` exposes the
 exact vector, including zero. Explicit bearings retain declared-placement replay.
-Primitive 16 b rad receipts stay unchanged. See
+Read glyphs directly from their exact turns. See
 [recursive addition and its falsifiers](docs/unicode-recursion.md).
 
 ## Build

@@ -1,16 +1,15 @@
-# ratios: loc_comments=233:40 imports_exports=4:6 calls_definitions=142:13
 # === MODULE_BUILD ===
 # id: ucns_attachment_codec
 #   module_name: attachment_codec
 #   module_kind: adapter
-#   summary: optional provenance archive for labeled stacks; not a geometric history or inverse
+#   summary: exact nested oriented rays and their inverse
 #   owner: Erin Spencer
-#   public_surface: export_graph, replay_graph, export_view, replay_view, archive_labels, archive_receipt
-#   internal_surface: strict exact data parsing and topological graph replay
-#   auth_boundary: integrity only; receipts are not producer authentication
+#   public_surface: export_graph, replay_graph, export_view, replay_view
+#   internal_surface: strict exact data parsing and dyadic radius inversion
+#   auth_boundary: no authentication
 #   storage_boundary: caller owns persistence; this module performs no IO
 #   network_boundary: none
-#   user_data_boundary: caller source remains in returned records
+#   user_data_boundary: only geometry and declared registries leave the caller
 #   admin_only: false
 #   tests: tests/test_attachment_stack.py
 #   rollout: new schema; old ordinal records retain their old meanings
@@ -21,25 +20,20 @@
 # === CONTRACTS ===
 # id: attachment_complete_replay
 #   given: a serialized recursive stack or view
-#   then: replay reconstructs every carrier and closed interior and rejects tampering, missing root data, cycles, extra records and noncanonical exact values
+#   then: recover local rays and interiors without source strings or graph keys
 # === END CONTRACTS ===
-"""Legacy evidence archive, distinct from geometric construction and projection.
+"""Recover from exact relative directions, dyadic radii and attached interiors.
 
-Only an explicit archive request computes provenance digests. Graph replay
-reconstructs from the archived inputs, not from geometric history.
-
-GPT generated; context, prompt Erin Spencer.
-Usage: ``copy = replay_graph(json.loads(json.dumps(export_graph(closed))))``.
-No labels, carrier definitions or interiors are fetched from another service.
-The root SPACE datum is retained; view transforms never change the closed
-construction. Receipts authenticate no producer. Expressions are exact recipes,
-not a claim that unrelated coordinate expressions have different values.
+No construction labels or digest keys are serialized. An explicit finite carrier
+is a coordinate system. A turn alone does not identify which registry to use.
 """
 from fractions import Fraction
+import json
 
-from .ordinal_affixiation import Carrier, Participant, _digest
+from .ordinal_affixiation import Carrier, Participant
+from .scalar_bearing import scalar_from_turn
 from .attachment_stack import (Scalar, Closed, Direction, Point, DiskStack, AttachmentJoin,
-                               stack, join, common_view, attached_view, project_scalar_motion)
+                               stack, join, common_view, attached_view, _Endpoint)
 
 
 def _shape(value, keys):
@@ -57,189 +51,88 @@ def _rational(value):
     return number
 
 
-def _graph_body(record):
-    return {key: record[key] for key in ('schema', 'root', 'root_space', 'carriers', 'nodes')}
-
-
-def _canonical_graph(record):
-    return {'schema': record['schema'], 'root': record['root'], 'root_space': record['root_space'],
-            'carriers': sorted(record['carriers'], key=lambda row: row['receipt']),
-            'nodes': sorted(record['nodes'], key=lambda row: row['receipt'])}
-
-
-def _archive_record(obj, keys):
-    """Reproduce the historical v1 input record, never a direction operand."""
-    header = {'identity': obj.identity, 'relation': obj.relation, 'source': obj.source}
-    if any(value is None for value in header.values()):
-        raise ValueError('LABELED_ARCHIVE_REQUIRED')
-    if isinstance(obj, AttachmentJoin):
-        return dict(header, schema='ucns.attachment-join.v1', left=keys[obj.left],
-                    right=keys[obj.right], attachment_ordinal=len(obj.left.rays) - 1)
-    parts = []
-    for part in obj.participants:
-        if isinstance(part, Closed):
-            parts.append({'kind': 'closed', 'interior': keys[part.interior], 'bearing': part.bearing})
-        elif isinstance(part, Scalar):
-            parts.append({'kind': 'scalar', 'identity': part.identity})
-        else:
-            parts.append({'kind': 'primitive', 'carrier': part.carrier.receipt, 'identity': part.identity})
-    return dict(header, schema='ucns.attachment-stack.v1', participants=parts,
-                radius=[obj.radius.numerator, obj.radius.denominator])
-
-
-def archive_labels(root):
-    """Legacy registry readout, not a geometric inverse. No missing-input inference."""
-    result, pending = [], [root]
-    while pending:
-        part = pending.pop()
-        if isinstance(part, DiskStack):
-            if part.additive_path is not None:
-                result.extend(project_scalar_motion(part.additive_path))
-            elif part.participants:
-                pending.extend(reversed(part.participants))
-            else:
-                raise ValueError('MISSING_REGISTRY_INPUTS')
-        elif isinstance(part, AttachmentJoin):
-            pending.extend((part.right, part.left))
-        elif isinstance(part, Closed):
-            pending.append(part.interior)
-        else:
-            result.append(part.identity)
-    return tuple(result)
-
-
-def archive_receipt(root):
-    """On-demand compatibility for callers of the old labeled archive API."""
-    return export_graph(root)['root']
+def _same(left, right):
+    return json.dumps(left, sort_keys=True, allow_nan=False) == json.dumps(right, sort_keys=True, allow_nan=False)
 
 
 def export_graph(root):
-    """Archive only. Never used by the geometric history path."""
-    nodes, carriers, seen, keys, todo = [], {}, set(), {}, [(root, False)]
-    while todo:
-        obj, ready = todo.pop()
-        if obj in keys:
-            continue
-        if not ready:
-            todo.append((obj, True))
-            children = ((obj.right, obj.left) if isinstance(obj, AttachmentJoin) else
-                        tuple(p.interior for p in reversed(obj.participants) if isinstance(p, Closed)))
-            todo.extend((child, False) for child in children)
-            continue
-        for part in (() if isinstance(obj, AttachmentJoin) else obj.participants):
-            if isinstance(part, Participant):
-                c = part.carrier
-                carriers[c.receipt] = {'receipt': c.receipt, 'identities': list(c.identities), 'source': c.source}
-        data = _archive_record(obj, keys)
-        key = keys[obj] = _digest(data)
-        if key not in seen:
-            nodes.append({'receipt': key, 'construction': data})
-            seen.add(key)
-    body = {'schema': 'ucns.attachment-graph.v1', 'root': keys[root],
-            'root_space': [0, 1], 'carriers': [carriers[k] for k in sorted(carriers)], 'nodes': nodes}
-    return {**body, 'receipt': _digest(body)}
+    """Each radial occurrence carries its local direction and actual interior."""
+    if isinstance(root, AttachmentJoin):
+        return {'hinge': [export_graph(root.left), export_graph(root.right)]}
+    if not isinstance(root, DiskStack):
+        raise ValueError('NATIVE_FRAME_REQUIRED')
+    rows = []
+    prior = Direction()
+    for ray, part in zip(root.rays, root.participants, strict=True):
+        local = ray.heading.compose(prior.inverse())
+        row = {'radius': [ray.radius.numerator, ray.radius.denominator],
+               'direction': local.record()}
+        if isinstance(part, Closed):
+            row['interior'] = export_graph(part.interior)
+        elif isinstance(part, Participant) and part.interior is None:
+            row['carrier'] = list(part.carrier.identities)
+        elif not isinstance(part, Scalar):
+            raise ValueError('UNSUPPORTED_OR_UNBOUND_INTERIOR')
+        rows.append(row)
+        prior = ray.heading
+    return {'rays': rows}
 
 
-def _replay_graph(record):
-    _shape(record, ('schema', 'root', 'root_space', 'carriers', 'nodes', 'receipt'))
-    if record['schema'] != 'ucns.attachment-graph.v1' or _rational(record['root_space']) != 0:
-        raise ValueError('GRAPH_SCHEMA_OR_ROOT_DATUM_MISMATCH')
-    if not isinstance(record['carriers'], list) or not isinstance(record['nodes'], list):
-        raise ValueError('GRAPH_ARRAYS_REQUIRED')
-    if _digest(_graph_body(record)) != record['receipt']:
-        raise ValueError('GRAPH_RECEIPT_MISMATCH')
-    carriers, nodes = {}, {}
-    for row in record['carriers']:
-        _shape(row, ('receipt', 'identities', 'source'))
-        if not isinstance(row['identities'], list):
-            raise ValueError('CARRIER_IDENTITIES_REQUIRED')
-        c = Carrier(tuple(row['identities']), row['source'])
-        if c.receipt != row['receipt'] or c.receipt in carriers:
-            raise ValueError('CARRIER_RECEIPT_MISMATCH')
-        carriers[c.receipt] = c
-    node_rows = {}
-    for row in record['nodes']:
-        _shape(row, ('receipt', 'construction'))
-        if row['receipt'] in node_rows:
-            raise ValueError('CONSTRUCTION_RECEIPT_MISMATCH')
-        node_rows[row['receipt']] = row['construction']
-    if record['root'] not in node_rows:
-        raise ValueError('ROOT_NOT_INCLUDED')
-
-    active = set()
-    work = [(record['root'], False)]
-    while work:
-        receipt, ready = work.pop()
-        if receipt in nodes:
-            continue
-        if receipt not in node_rows:
-            raise ValueError('MISSING_CYCLIC_OR_FORWARD_INTERIOR')
-        data = node_rows[receipt]
-        if not ready:
-            if receipt in active:
-                raise ValueError('MISSING_CYCLIC_OR_FORWARD_INTERIOR')
-            active.add(receipt)
-            work.append((receipt, True))
-            if isinstance(data, dict) and data.get('schema') == 'ucns.attachment-join.v1':
-                _shape(data, ('schema', 'identity', 'relation', 'source', 'left', 'right', 'attachment_ordinal'))
-                work.append((data['right'], False))
-                work.append((data['left'], False))
+def _operand(row):
+    keys = {'radius', 'direction'}
+    if 'interior' in row:
+        _shape(row, keys | {'interior'})
+        child = _read(row['interior'])
+        for policy in ('root-endpoint-v1', 'exit-heading-v1'):
+            try:
+                part = Closed(child, policy)
+                if _same(part.direction.record(), row['direction']):
+                    return part
+            except ValueError:
                 continue
-            _shape(data, ('schema', 'identity', 'relation', 'source', 'radius', 'participants'))
-            if data['schema'] != 'ucns.attachment-stack.v1' or not isinstance(data['participants'], list):
-                raise ValueError('STACK_SCHEMA_MISMATCH')
-            for part in reversed(data['participants']):
-                if not isinstance(part, dict):
-                    raise ValueError('PARTICIPANT_RECORD_REQUIRED')
-                if part.get('kind') == 'closed':
-                    _shape(part, ('kind', 'interior', 'bearing'))
-                    work.append((part['interior'], False))
-                elif part.get('kind') == 'primitive':
-                    _shape(part, ('kind', 'carrier', 'identity'))
-                    if part['carrier'] not in carriers:
-                        raise ValueError('CARRIER_NOT_INCLUDED')
-                elif part.get('kind') != 'scalar':
-                    raise ValueError('UNKNOWN_PARTICIPANT_KIND')
-            continue
+        raise ValueError('NO_MATCHING_ATTACHED_DIRECTION')
+    _shape(row, keys | ({'carrier'} if 'carrier' in row else set()))
+    data = row['direction']
+    _shape(data, ('turn', 'unit_endpoints'))
+    angle = _rational(data['turn'])
+    if not 0 <= angle < 1 or data['unit_endpoints'] != []:
+        raise ValueError('PRIMITIVE_TURN_REQUIRED')
+    if 'carrier' not in row:
+        return Scalar(scalar_from_turn(angle))
+    if type(row['carrier']) is not list:
+        raise ValueError('CARRIER_REQUIRED')
+    carrier = Carrier(tuple(row['carrier']), 'declared-carrier')
+    index = angle * len(carrier.identities)
+    if index.denominator != 1:
+        raise ValueError('OFF_CARRIER')
+    return Participant.atom(carrier, carrier.identities[index.numerator])
 
-        active.discard(receipt)
-        if isinstance(data, dict) and data.get('schema') == 'ucns.attachment-join.v1':
-            left = nodes.get(data['left'])
-            right = nodes.get(data['right'])
-            if left is None or right is None:
-                raise ValueError('MISSING_CYCLIC_OR_FORWARD_INTERIOR')
-            obj = join(data['identity'], left, right, relation=data['relation'], source=data['source'])
-            if type(data['attachment_ordinal']) is not int or data['attachment_ordinal'] != len(obj.left.rays) - 1:
-                raise ValueError('JOIN_RECEIPT_MISMATCH')
-        else:
-            participants = []
-            for part in data['participants']:
-                if part.get('kind') == 'primitive':
-                    participants.append(Participant.atom(carriers[part['carrier']], part['identity']))
-                elif part.get('kind') == 'scalar':
-                    _shape(part, ('kind', 'identity'))
-                    participants.append(Scalar(part['identity']))
-                elif part.get('kind') == 'closed':
-                    interior = nodes.get(part['interior'])
-                    if interior is None:
-                        raise ValueError('MISSING_CYCLIC_OR_FORWARD_INTERIOR')
-                    participants.append(Closed(interior, part['bearing']))
-                else:
-                    raise ValueError('UNKNOWN_PARTICIPANT_KIND')
-            obj = stack(data['identity'], tuple(participants), relation=data['relation'],
-                        source=data['source'], radius=_rational(data['radius']))
-        if _digest(data) != receipt:
-            raise ValueError('CONSTRUCTION_RECEIPT_MISMATCH')
-        nodes[receipt] = obj
 
-    root = nodes[record['root']]
-    if _canonical_graph(export_graph(root)) != _canonical_graph(record):
-        raise ValueError('GRAPH_REPLAY_MISMATCH')
-    return root, nodes
+def _read(data):
+    if type(data) is not dict:
+        raise ValueError('GEOMETRY_REQUIRED')
+    if 'hinge' in data:
+        _shape(data, ('hinge',))
+        if type(data['hinge']) is not list or len(data['hinge']) != 2:
+            raise ValueError('TWO_SIDES_REQUIRED')
+        left, right = data['hinge']
+        return join(left=_read(left), right=_read(right))
+    _shape(data, ('rays',))
+    if type(data['rays']) is not list or not data['rays']:
+        raise ValueError('NONEMPTY_FRAME_REQUIRED')
+    rows = sorted(data['rays'], key=lambda r: _rational(r['radius']))
+    radii = [_rational(row['radius']) for row in rows]
+    if radii[0] <= 0 or any(b != 2*a for a, b in zip(radii, radii[1:])):
+        raise ValueError('DYADIC_RADII_REQUIRED')
+    return stack(participants=tuple(map(_operand, rows)), radius=2*radii[-1])
 
 
 def replay_graph(record):
-    return _replay_graph(record)[0]
+    """Recover spatial order from radii. Coincident bindings select endpoint first."""
+    try:
+        return _read(record)
+    except (TypeError, KeyError, IndexError, AttributeError, RecursionError) as exc:
+        raise ValueError('INVALID_LOCAL_GEOMETRY') from exc
 
 
 def export_view(root, *, kind='attached', space=Direction(), origin=Point()):
@@ -251,18 +144,16 @@ def export_view(root, *, kind='attached', space=Direction(), origin=Point()):
     rays = common_view(root, space=space)
     rows = ([ray.record() for ray in rays] if kind == 'common' else
             [{'origin': a.record(), 'point': b.record()} for a, b in attached_view(rays, origin=origin)])
-    body = {'schema': 'ucns.attachment-view.v2', 'kind': kind, 'graph': graph,
+    body = {'schema': 'ucns.attachment-view.v3', 'kind': kind, 'graph': graph,
             'space': space.record(), 'origin': origin.record(), 'rows': rows}
-    return {**body, 'receipt': _digest(body)}
+    return body
 
 
 def replay_view(record):
-    _shape(record, ('schema', 'kind', 'graph', 'space', 'origin', 'rows', 'receipt'))
-    if record['schema'] not in ('ucns.attachment-view.v1', 'ucns.attachment-view.v2'):
+    _shape(record, ('schema', 'kind', 'graph', 'space', 'origin', 'rows'))
+    if record['schema'] != 'ucns.attachment-view.v3':
         raise ValueError('VIEW_SCHEMA_MISMATCH')
-    if _digest({key: record[key] for key in ('schema', 'kind', 'graph', 'space', 'origin', 'rows')}) != record['receipt']:
-        raise ValueError('VIEW_RECEIPT_MISMATCH')
-    root, nodes = _replay_graph(record['graph'])
+    root = replay_graph(record['graph'])
 
     def direction(data):
         _shape(data, ('turn', 'unit_endpoints'))
@@ -272,19 +163,13 @@ def replay_view(record):
         for factor in data['unit_endpoints']:
             if not isinstance(factor, list) or len(factor) != 2 or type(factor[1]) is not int:
                 raise ValueError('INVALID_DIRECTION_FACTOR')
-            if record['schema'] == 'ucns.attachment-view.v1':
-                vector = nodes.get(factor[0])
-                if vector is None:
-                    raise ValueError('INVALID_DIRECTION_FACTOR')
-            else:
-                from .attachment_stack import _Endpoint
-                terms = []
-                for term in factor[0]:
-                    _shape(term, ('direction', 'coefficient'))
-                    terms.append((direction(term['direction']), _rational(term['coefficient'])))
-                if not terms:
-                    raise ValueError('EMPTY_ENDPOINT_FACTOR')
-                vector = _Endpoint(Point(tuple(terms)).terms)
+            terms = []
+            for term in factor[0]:
+                _shape(term, ('direction', 'coefficient'))
+                terms.append((direction(term['direction']), _rational(term['coefficient'])))
+            if not terms:
+                raise ValueError('EMPTY_ENDPOINT_FACTOR')
+            vector = _Endpoint(Point(tuple(terms)).terms)
             factors.append((vector, factor[1]))
         return Direction(_rational(data['turn']), tuple(factors))
 
@@ -297,11 +182,6 @@ def replay_view(record):
         terms.append((direction(term['direction']), _rational(term['coefficient'])))
     origin = Point(tuple(terms))
     expected = export_view(root, kind=record['kind'], space=space, origin=origin)
-    if (expected['kind'] != record['kind']
-            or _canonical_graph(expected['graph']) != _canonical_graph(record['graph'])
-            or expected['space'] != record['space']
-            or expected['origin'] != record['origin']
-            or expected['rows'] != record['rows']):
+    if not _same(expected, record):
         raise ValueError('VIEW_REPLAY_MISMATCH')
     return root, space, origin
-# ratios: loc_comments=233:40 imports_exports=4:6 calls_definitions=142:13

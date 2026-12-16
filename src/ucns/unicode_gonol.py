@@ -6,7 +6,7 @@
 #   summary: exact Unicode-scalar gonols with 16-bit radius, 32-bit big-endian diameter, retained UTF-8 anatomy and equal placement radius
 #   owner: Erin Spencer
 #   public_surface: UnicodeGlyphGonol, UnicodeScalarFrame, unicode_scalar_turn, unicode_glyph_gonol, build_unicode_scalar_frame
-#   internal_surface: exact scalar/UTF-8 receipts
+#   internal_surface: exact scalar/UTF-8 views
 #   auth_boundary: Unicode scalar value and exact source sequence; no normalization
 #   storage_boundary: immutable in-memory records
 #   network_boundary: none
@@ -14,7 +14,7 @@
 #   admin_only: false
 #   tests: tests/test_unicode_gonol.py
 #   rollout: equal-radius frames for the Stack encoding profile; scalar bearings also serve UCHC affixiation
-#   rollback: explicit historical profiles remain replayable; do not reinterpret their receipts
+#   rollback: explicit historical profiles remain replayable; do not reinterpret their records
 #   requires: unicode_scalar_bearing
 #   since: 2026-11-08
 #   unresolved: exact affixiation transform and bearing of a completed construction at the next recursive scale
@@ -28,7 +28,7 @@
 #   then: every scalar occurrence is placed at that same radius and its own scalar bearing
 # id: unicode_scalar_sequence_is_not_normalized
 #   given: canonically equivalent but byte-distinct Unicode sequences
-#   then: their scalar sequences, UTF-8 bytes and receipts remain distinct
+#   then: their scalar sequences, UTF-8 bytes and turns remain distinct
 # id: unicode_gonol_fixed_bit_radius
 #   given: any valid Unicode scalar including ASCII and supplementary-plane scalars
 #   then: bit radius is 16 and diameter is 32 bits stored as exactly four big-endian bytes without a byte-order marker; ASCII has three leading zero bytes
@@ -65,8 +65,7 @@ scalar; the width is never a limit on the frame's text length.
 
 Usage: ``unicode_glyph_gonol("A").utf32_be == bytes.fromhex("00 00 00 41")``.
 ``UnicodeGlyphGonol.from_utf32_be`` validates and recovers one diameter.
-Version 2 receipts include the width and byte-order contract; version 1 receipts
-remain bound to their historical producer and are not reinterpreted.
+The v3 layout retains both byte views and the exact angle.
 
 No Unicode normalization is performed. Precomposed and decomposed sequences
 remain distinct constructions.
@@ -84,22 +83,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from fractions import Fraction
-from hashlib import sha256
-import json
+from .scalar_bearing import scalar_from_turn
 
 from .scalar_bearing import SPACE_SCALAR, UNICODE_SCALAR_MODULUS, scalar_value, unicode_scalar_turn
 
 GONOL_BIT_RADIUS = 16
 GONOL_BIT_DIAMETER = 2 * GONOL_BIT_RADIUS
-SCHEMA = "ucns.unicode-gonol.v2"
-VERSION = "2"
-
-
-def _digest(value: object) -> str:
-    return sha256(json.dumps(
-        value, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
-        allow_nan=False,
-    ).encode("utf-8")).hexdigest()
+SCHEMA = "ucns.unicode-gonol.v3"
+VERSION = "3"
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,7 +102,6 @@ class UnicodeGlyphGonol:
     turn: Fraction = field(init=False)
     utf8: bytes = field(init=False, repr=False)
     utf32_be: bytes = field(init=False, repr=False)
-    receipt: str = field(init=False)
 
     def __post_init__(self) -> None:
         value = scalar_value(self.character)
@@ -121,7 +111,6 @@ class UnicodeGlyphGonol:
         object.__setattr__(self, "turn", turn)
         object.__setattr__(self, "utf8", encoded)
         object.__setattr__(self, "utf32_be", value.to_bytes(GONOL_BIT_DIAMETER // 8, "big"))
-        object.__setattr__(self, "receipt", _digest(self.record(include_receipt=False)))
 
     @classmethod
     def from_utf32_be(cls, data: bytes) -> UnicodeGlyphGonol:
@@ -152,7 +141,7 @@ class UnicodeGlyphGonol:
     def utf8_bits(self) -> tuple[str, ...]:
         return tuple(f"{byte:08b}" for byte in self.utf8)
 
-    def record(self, *, include_receipt: bool = True) -> dict:
+    def record(self) -> dict:
         record = {
             "schema": SCHEMA,
             "version": VERSION,
@@ -172,8 +161,6 @@ class UnicodeGlyphGonol:
             "utf8_hex": self.utf8.hex().upper(),
             "utf8_bits": list(self.utf8_bits),
         }
-        if include_receipt and hasattr(self, "receipt"):
-            record["receipt"] = self.receipt
         return record
 
 
@@ -200,7 +187,6 @@ class UnicodeScalarPlacement:
     def record(self) -> dict:
         return {
             "ordinal": self.ordinal,
-            "glyph_receipt": self.glyph.receipt,
             "radius": [self.radius.numerator, self.radius.denominator],
             "turn": [self.turn.numerator, self.turn.denominator],
         }
@@ -220,7 +206,6 @@ class UnicodeScalarFrame:
     glyphs: tuple[UnicodeGlyphGonol, ...] = field(init=False)
     placements: tuple[UnicodeScalarPlacement, ...] = field(init=False)
     utf8: bytes = field(init=False, repr=False)
-    receipt: str = field(init=False)
 
     def __post_init__(self) -> None:
         if not isinstance(self.text, str) or not self.text:
@@ -236,10 +221,9 @@ class UnicodeScalarFrame:
         object.__setattr__(self, "glyphs", glyphs)
         object.__setattr__(self, "placements", placements)
         object.__setattr__(self, "utf8", encoded)
-        object.__setattr__(self, "receipt", _digest(self.record(include_receipt=False)))
 
     def recover(self) -> str:
-        return "".join(glyph.character for glyph in self.glyphs)
+        return "".join(scalar_from_turn(p.turn) for p in self.placements)
 
     @property
     def scalar_sequence(self) -> tuple[int, ...]:
@@ -250,9 +234,9 @@ class UnicodeScalarFrame:
         """Ordered full diameters; four bytes per scalar, with no stream BOM."""
         return b"".join(glyph.utf32_be for glyph in self.glyphs)
 
-    def record(self, *, include_receipt: bool = True) -> dict:
+    def record(self) -> dict:
         record = {
-            "schema": "ucns.unicode-scalar-frame.v2",
+            "schema": "ucns.unicode-scalar-frame.v3",
             "text": self.text,
             "scalar_sequence": list(self.scalar_sequence),
             "utf8_bytes": list(self.utf8),
@@ -267,8 +251,6 @@ class UnicodeScalarFrame:
             "normalization": "none",
             "next_scale_bearing": "hmmm",
         }
-        if include_receipt and hasattr(self, "receipt"):
-            record["receipt"] = self.receipt
         return record
 
 
