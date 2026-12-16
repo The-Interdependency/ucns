@@ -345,3 +345,12 @@ From the downloaded archives directory, run
 ## License
 
 This repository is licensed under the Mozilla Public License 2.0 (SPDX: `MPL-2.0`). See [`LICENSE`](LICENSE) for the full text.
+
+### Geometry API migration
+
+Displacement, placement, radius, lattice, scale, lift, epicyclic and recursive
+carrier builders now return their geometric values directly without a digest.
+Use the builders with the original operands. The byte replay functions and
+seed receipt writers have been removed. Compare native fields directly.
+A successor still requires a valid expanded edge. A visible endpoint alone
+cannot supply its lost winding or frame.

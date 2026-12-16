@@ -4,7 +4,7 @@
 #   module_kind: candidate
 #   summary: lifted ordered-concatenation displacement; the exact integer channels are summed before any residue reduction so the NativeMobiusState transforms exactly under the modular-orbit action
 #   owner: Erin Spencer
-#   public_surface: SCHEMA, VERSION, LiftedDisplacementError, LiftedDisplacementRecord, build_lifted_displacement, replay_lifted_displacement
+#   public_surface: SCHEMA, VERSION, LiftedDisplacementError, LiftedDisplacementRecord, build_lifted_displacement
 #   internal_surface: exact-integer channel coercion, single native-mobius advancement, visible residue recording, covering witness
 #   auth_boundary: none
 #   storage_boundary: immutable records only
@@ -39,8 +39,8 @@
 #   since: 2026-09-19
 #
 # id: lifted_displacement_fails_closed
-#   given: malformed channels, non-bijective covering, or a malformed receipt
-#   then: construction or replay raises LiftedDisplacementError
+#   given: malformed channels, non-bijective covering
+#   then: construction raises LiftedDisplacementError
 #   class: safety
 #   since: 2026-09-19
 # === END CONTRACTS ===
@@ -59,8 +59,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from fractions import Fraction
-from hashlib import sha256
-import json
 from typing import Any
 
 from .direct_mobius import DirectMobiusError, native_mobius_state
@@ -69,7 +67,7 @@ from .gonal_boundary_trace import build_circle_wave_mode_trace
 from .visible_displacement import VisibleDisplacementError
 
 SCHEMA = "ucns.lifted-displacement-candidate"
-VERSION = "0.1.0"
+VERSION = "0.3.0"
 _MODULUS = 157
 _ALL_POSITIONS = tuple(range(_MODULUS))
 
@@ -125,7 +123,6 @@ class LiftedDisplacementRecord:
     frame: str
     covering_degree: int | None
     covering_multiplier: int | None
-    receipt_sha256: str
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -146,16 +143,7 @@ class LiftedDisplacementRecord:
             },
             "covering_degree": self.covering_degree,
             "covering_multiplier": self.covering_multiplier,
-            "receipt_sha256": self.receipt_sha256,
         }
-
-    def canonical_bytes(self) -> bytes:
-        payload = self.as_dict()
-        payload.pop("receipt_sha256", None)
-        return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-
-    def receipt_bytes(self) -> bytes:
-        return json.dumps(self.as_dict(), sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
 def build_lifted_displacement(
@@ -183,27 +171,6 @@ def build_lifted_displacement(
     else:
         _, covering_multiplier = _build_covering_witness(resolved_covering)
 
-    receipt = sha256()
-    receipt.update(
-        json.dumps(
-            {
-                "schema": SCHEMA,
-                "version": VERSION,
-                "ordinal": o,
-                "semantic": s,
-                "context": c,
-                "total_turn": f"{total_turn.numerator}/{total_turn.denominator}",
-                "mobius": {
-                    "phase_turns": f"{mobius.phase_turns.numerator}/{mobius.phase_turns.denominator}",
-                    "frame": mobius.frame.value,
-                },
-                "covering_degree": resolved_covering,
-                "covering_multiplier": covering_multiplier,
-            },
-            sort_keys=True,
-            separators=(",", ":"),
-        ).encode("utf-8")
-    )
 
     return LiftedDisplacementRecord(
         schema=SCHEMA,
@@ -216,34 +183,7 @@ def build_lifted_displacement(
         frame=mobius.frame.value,
         covering_degree=resolved_covering,
         covering_multiplier=covering_multiplier,
-        receipt_sha256=receipt.hexdigest(),
     )
-
-
-def replay_lifted_displacement(data: bytes) -> LiftedDisplacementRecord:
-    """Rebuild a lifted displacement from receipt bytes and verify byte-for-byte."""
-
-    if not isinstance(data, bytes):
-        raise LiftedDisplacementError("receipt must be bytes")
-    try:
-        obj = json.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise LiftedDisplacementError("receipt is not valid canonical JSON") from exc
-    if not isinstance(obj, dict):
-        raise LiftedDisplacementError("receipt root must be an object")
-    if obj.get("schema") != SCHEMA or obj.get("version") != VERSION:
-        raise LiftedDisplacementError("receipt schema or version mismatch")
-    record = build_lifted_displacement(
-        obj["ordinal"],
-        obj["semantic"],
-        obj["context"],
-        covering_degree=obj.get("covering_degree"),
-    )
-    if record.receipt_sha256 != obj.get("receipt_sha256"):
-        raise LiftedDisplacementError("receipt digest does not match replayed displacement")
-    if record.receipt_bytes() != data:
-        raise LiftedDisplacementError("receipt does not replay byte-identically")
-    return record
 
 
 __all__ = [
@@ -252,5 +192,4 @@ __all__ = [
     "LiftedDisplacementError",
     "LiftedDisplacementRecord",
     "build_lifted_displacement",
-    "replay_lifted_displacement",
 ]

@@ -4,8 +4,8 @@
 #   module_kind: candidate
 #   summary: derives the radius/scale transition by composing the canonical radial map with the lifted-carrier deck recursion, and records that UCNS scale recursion supplies layer recursion while radius stays a function of breadth
 #   owner: Erin Spencer
-#   public_surface: SCHEMA, VERSION, RadiusRecursionError, RadiusRecursionRecord, build_radius_recursion, replay_radius_recursion
-#   internal_surface: canonical radial map consumption, deck-translation counting, canonical receipt serialization
+#   public_surface: SCHEMA, VERSION, RadiusRecursionError, RadiusRecursionRecord, build_radius_recursion
+#   internal_surface: canonical radial map consumption, deck-translation counting, direct geometric output
 #   auth_boundary: none
 #   storage_boundary: immutable records only
 #   network_boundary: none
@@ -47,8 +47,8 @@
 #   since: 2026-09-15
 #
 # id: radius_recursion_fails_closed
-#   given: negative depth, non-finite breadth, or a malformed receipt
-#   then: construction or replay raises RadiusRecursionError rather than inventing a radial step
+#   given: negative depth, non-finite breadth
+#   then: construction raises RadiusRecursionError rather than inventing a radial step
 #   class: safety
 #   since: 2026-09-15
 # === END CONTRACTS ===
@@ -76,8 +76,6 @@ steps, not additive radial units.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from hashlib import sha256
-import json
 from math import isfinite, pi
 from typing import Any
 
@@ -93,7 +91,7 @@ from .carrier import (
 )
 
 SCHEMA = "ucns.radius-recursion-candidate"
-VERSION = "0.1.0"
+VERSION = "0.3.0"
 
 
 class RadiusRecursionError(ValueError):
@@ -111,7 +109,6 @@ class RadiusRecursionRecord:
     visible_angle: float
     lifted_null: bool
     conclusion: str
-    receipt_sha256: str
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -124,16 +121,7 @@ class RadiusRecursionRecord:
             "visible_angle": repr(self.visible_angle),
             "lifted_null": self.lifted_null,
             "conclusion": self.conclusion,
-            "receipt_sha256": self.receipt_sha256,
         }
-
-    def canonical_bytes(self) -> bytes:
-        payload = self.as_dict()
-        payload.pop("receipt_sha256", None)
-        return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-
-    def receipt_bytes(self) -> bytes:
-        return json.dumps(self.as_dict(), sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
 _CONCLUSION = (
@@ -172,20 +160,6 @@ def build_radius_recursion(depth: int, base_breadth: float) -> RadiusRecursionRe
         else:
             visible_angle = visible.angle % VISIBLE_PERIOD
 
-    payload = {
-        "schema": SCHEMA,
-        "version": VERSION,
-        "depth": depth,
-        "base_breadth": repr(breadth),
-        "radius": repr(radius),
-        "lifted_angle": repr(lifted_angle),
-        "visible_angle": repr(visible_angle),
-        "lifted_null": lifted_null,
-        "conclusion": _CONCLUSION,
-    }
-    receipt = sha256(
-        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
 
     return RadiusRecursionRecord(
         schema=SCHEMA,
@@ -197,33 +171,7 @@ def build_radius_recursion(depth: int, base_breadth: float) -> RadiusRecursionRe
         visible_angle=visible_angle,
         lifted_null=lifted_null,
         conclusion=_CONCLUSION,
-        receipt_sha256=receipt,
     )
-
-
-def replay_radius_recursion(data: bytes) -> RadiusRecursionRecord:
-    """Rebuild the derivation record and verify it byte-for-byte."""
-
-    if not isinstance(data, bytes):
-        raise RadiusRecursionError("receipt must be bytes")
-    try:
-        obj = json.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise RadiusRecursionError("receipt is not valid canonical JSON") from exc
-    if not isinstance(obj, dict):
-        raise RadiusRecursionError("receipt root must be an object")
-    if obj.get("schema") != SCHEMA or obj.get("version") != VERSION:
-        raise RadiusRecursionError("receipt schema or version mismatch")
-
-    record = build_radius_recursion(
-        depth=obj["depth"],
-        base_breadth=float(obj["base_breadth"]),
-    )
-    if record.receipt_sha256 != obj.get("receipt_sha256"):
-        raise RadiusRecursionError("receipt digest does not match replayed derivation")
-    if record.receipt_bytes() != data:
-        raise RadiusRecursionError("receipt does not replay byte-identically")
-    return record
 
 
 __all__ = [
@@ -232,5 +180,4 @@ __all__ = [
     "RadiusRecursionError",
     "RadiusRecursionRecord",
     "build_radius_recursion",
-    "replay_radius_recursion",
 ]

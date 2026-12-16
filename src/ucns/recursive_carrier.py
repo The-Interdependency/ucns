@@ -4,8 +4,8 @@
 #   module_kind: candidate
 #   summary: derives candidate successor layer and Mobius state from a validated non-identity epicyclic connection while leaving unwitnessed origin attachment unresolved
 #   owner: Erin Spencer
-#   public_surface: SCHEMA, VERSION, RecursiveCarrierError, build_recursive_carrier, replay_recursive_carrier
-#   internal_surface: exact epicyclic-edge replay, geometric identity rejection, explicit missing origin witness, native Mobius successor derivation, deterministic receipts
+#   public_surface: SCHEMA, VERSION, RecursiveCarrierError, build_recursive_carrier
+#   internal_surface: exact epicyclic-edge replay, geometric identity rejection, explicit missing origin witness, native Mobius successor derivation, deterministic outputs
 #   auth_boundary: none
 #   storage_boundary: immutable records only
 #   network_boundary: none
@@ -27,7 +27,7 @@
 #
 # id: recursive_carrier_leaves_unwitnessed_origin_unresolved
 #   given: the source epicyclic schema supplies no Structural Null attachment witness
-#   then: the successor receipt records no inherited origin attachment and explicitly keeps that relation unresolved
+#   then: the successor has no inherited origin attachment and explicitly keeps that relation unresolved
 #   class: safety
 #
 # id: recursive_carrier_uses_deck_translation_as_successor
@@ -70,7 +70,6 @@ ratification of the complete recursive UCNS construction.
 from __future__ import annotations
 
 from fractions import Fraction
-from hashlib import sha256
 import json
 from typing import Any
 
@@ -86,7 +85,7 @@ from .epicyclic_graph import (
 )
 
 SCHEMA = "ucns.recursive-carrier-successor-candidate"
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 
 
 class RecursiveCarrierError(ValueError):
@@ -104,10 +103,6 @@ def _canonical(value: object) -> bytes:
         ).encode("utf-8")
     except (TypeError, ValueError, OverflowError, RecursionError) as exc:
         raise RecursiveCarrierError("recursive carrier value is not canonical JSON") from exc
-
-
-def _receipt(payload: dict[str, Any]) -> str:
-    return sha256(_canonical(payload)).hexdigest()
 
 
 def _parse_phase(value: object) -> Fraction:
@@ -203,7 +198,6 @@ def build_recursive_carrier(edge: object, *, steps: int = 1) -> dict[str, Any]:
         "schema": SCHEMA,
         "version": VERSION,
         "source_edge": source,
-        "source_edge_receipt_sha256": source["receipt_sha256"],
         "origin_attachment": None,
         "source_layer": source_layer,
         "target_layer": source_layer + steps,
@@ -219,30 +213,7 @@ def build_recursive_carrier(edge: object, *, steps: int = 1) -> dict[str, Any]:
             "circle-to-epicycle-to-disk-to-sphere recursive closure remain unresolved"
         ),
     }
-    payload["receipt_sha256"] = _receipt(payload)
     return payload
-
-
-def replay_recursive_carrier(data: bytes) -> dict[str, Any]:
-    """Rebuild and verify a recursive-carrier receipt byte-identically."""
-
-    if not isinstance(data, bytes):
-        raise RecursiveCarrierError("recursive carrier record must be bytes")
-    try:
-        obj = json.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError, RecursionError) as exc:
-        raise RecursiveCarrierError("recursive carrier record is not valid canonical JSON") from exc
-    if not isinstance(obj, dict):
-        raise RecursiveCarrierError("recursive carrier record root must be an object")
-    if obj.get("schema") != SCHEMA or obj.get("version") != VERSION:
-        raise RecursiveCarrierError("recursive carrier schema or version mismatch")
-
-    rebuilt = build_recursive_carrier(obj.get("source_edge"), steps=obj.get("steps"))
-    if rebuilt["receipt_sha256"] != obj.get("receipt_sha256"):
-        raise RecursiveCarrierError("recursive carrier receipt does not match recomputation")
-    if _canonical(rebuilt) != data:
-        raise RecursiveCarrierError("recursive carrier record does not replay byte-identically")
-    return rebuilt
 
 
 __all__ = [
@@ -250,5 +221,4 @@ __all__ = [
     "VERSION",
     "RecursiveCarrierError",
     "build_recursive_carrier",
-    "replay_recursive_carrier",
 ]

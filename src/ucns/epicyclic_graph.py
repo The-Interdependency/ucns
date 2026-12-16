@@ -4,8 +4,8 @@
 #   module_kind: candidate
 #   summary: epicyclic graph - each connection expands through space as a circle-plus-cover turn with radius and layer on the deck lattice
 #   owner: Erin Spencer
-#   public_surface: SCHEMA, VERSION, EpicyclicGraphError, build_epicyclic_edge, build_epicyclic_graph, replay_epicyclic_graph, run_epicyclic_graph_controls
-#   internal_surface: lifted displacement, placement frame, exact deck lattice arithmetic, deterministic receipts
+#   public_surface: SCHEMA, VERSION, EpicyclicGraphError, build_epicyclic_edge, build_epicyclic_graph, run_epicyclic_graph_controls
+#   internal_surface: lifted displacement, placement frame, exact deck lattice arithmetic, deterministic outputs
 #   auth_boundary: none
 #   storage_boundary: immutable records only
 #   network_boundary: none
@@ -31,10 +31,6 @@
 #   given: the zero connection
 #   then: the edge is a loop with zero phase, zero radius, and zero layer
 #   class: correctness
-# id: epicyclic_graph_is_replayable
-#   given: a graph record
-#   then: the canonical receipt replays byte-identically and tampering fails closed
-#   class: safety
 # === END CONTRACTS ===
 """Epicyclic graph candidate.
 
@@ -48,14 +44,13 @@ from __future__ import annotations
 
 import json
 import math
-from hashlib import sha256
 from typing import Any
 
 from .lifted_displacement import LiftedDisplacementError, build_lifted_displacement
 from .placement_frame import PlacementFrameError, build_placement_frame
 
 SCHEMA = "ucns.epicyclic-graph-candidate"
-VERSION = "0.1.0"
+VERSION = "0.3.0"
 _MODULUS = 157
 
 
@@ -66,10 +61,6 @@ class EpicyclicGraphError(ValueError):
 def _canonical(value: object) -> bytes:
     return json.dumps(value, sort_keys=True, ensure_ascii=False,
                       separators=(",", ":"), allow_nan=False).encode("utf-8")
-
-
-def _receipt(payload: dict[str, Any]) -> str:
-    return sha256(_canonical(payload)).hexdigest()
 
 
 def _epsilon(frame: str) -> int:
@@ -120,7 +111,6 @@ def build_epicyclic_edge(
         },
         "covering_degree": covering_degree,
     }
-    payload["receipt_sha256"] = _receipt(payload)
     return payload
 
 
@@ -144,37 +134,7 @@ def build_epicyclic_graph(edges: list[dict[str, Any]]) -> dict[str, Any]:
         "edge_count": len(edges),
         "expansion_through_space": True,
     }
-    payload["receipt_sha256"] = _receipt(payload)
     return payload
-
-
-def replay_epicyclic_graph(data: bytes) -> dict[str, Any]:
-    """Rebuild a graph record and verify byte-identically."""
-
-    if not isinstance(data, bytes):
-        raise EpicyclicGraphError("graph record must be bytes")
-    try:
-        obj = json.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise EpicyclicGraphError("graph record is not valid canonical JSON") from exc
-    if obj.get("schema") != SCHEMA or obj.get("version") != VERSION:
-        raise EpicyclicGraphError("graph record schema or version mismatch")
-    rebuilt = build_epicyclic_graph(
-        [
-            build_epicyclic_edge(
-                edge["connection"][0],
-                edge["connection"][1],
-                edge["connection"][2],
-                covering_degree=edge.get("covering_degree"),
-            )
-            for edge in obj["edges"]
-        ]
-    )
-    if rebuilt["receipt_sha256"] != obj.get("receipt_sha256"):
-        raise EpicyclicGraphError("graph receipt does not match recomputation")
-    if _canonical(rebuilt) != data:
-        raise EpicyclicGraphError("graph does not replay byte-identically")
-    return rebuilt
 
 
 def run_epicyclic_graph_controls() -> dict[str, Any]:
@@ -194,8 +154,8 @@ def run_epicyclic_graph_controls() -> dict[str, Any]:
             "detail": "zero connection is a loop with no expansion",
         },
         "determinism": {
-            "ok": first["receipt_sha256"] == second["receipt_sha256"],
-            "detail": "same connection, same receipt",
+            "ok": first == second,
+            "detail": "same connection, same geometry",
         },
         "lattice-closure": {
             "ok": all(
@@ -223,7 +183,6 @@ def run_epicyclic_graph_controls() -> dict[str, Any]:
         "ok": ok,
         "hmmm": "connections expand through space; no scalar weight and no harmonic substrate is claimed",
     }
-    payload["receipt_sha256"] = _receipt(payload)
     return payload
 
 
@@ -233,6 +192,5 @@ __all__ = [
     "EpicyclicGraphError",
     "build_epicyclic_edge",
     "build_epicyclic_graph",
-    "replay_epicyclic_graph",
     "run_epicyclic_graph_controls",
 ]
