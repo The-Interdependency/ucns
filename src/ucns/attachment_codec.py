@@ -56,9 +56,35 @@ def _same(left, right):
 
 
 def export_graph(root):
-    """Each radial occurrence carries its local direction and actual interior."""
+    """Store each actual interior once. Offsets are local to this array."""
+    offsets, frames, active = {}, [], set()
+    work = [(root, False)]
+    while work:
+        item, ready = work.pop()
+        key = id(item)
+        if key in offsets:
+            continue
+        if ready:
+            active.remove(key)
+            frames.append(_frame(item, offsets))
+            offsets[key] = len(frames) - 1
+            continue
+        if key in active:
+            raise ValueError('CYCLIC_ATTACHMENT')
+        active.add(key)
+        work.append((item, True))
+        if isinstance(item, AttachmentJoin):
+            work.extend(((item.right, False), (item.left, False)))
+        elif isinstance(item, DiskStack):
+            work.extend((p.interior, False) for p in reversed(item.participants) if isinstance(p, Closed))
+        else:
+            raise ValueError('NATIVE_FRAME_REQUIRED')
+    return {'frames': frames}
+
+
+def _frame(root, offsets):
     if isinstance(root, AttachmentJoin):
-        return {'hinge': [export_graph(root.left), export_graph(root.right)]}
+        return {'hinge': [offsets[id(root.left)], offsets[id(root.right)]]}
     if not isinstance(root, DiskStack):
         raise ValueError('NATIVE_FRAME_REQUIRED')
     rows = []
@@ -68,7 +94,7 @@ def export_graph(root):
         row = {'radius': [ray.radius.numerator, ray.radius.denominator],
                'direction': local.record()}
         if isinstance(part, Closed):
-            row['interior'] = export_graph(part.interior)
+            row['interior'] = offsets[id(part.interior)]
         elif isinstance(part, Participant) and part.interior is None:
             row['carrier'] = list(part.carrier.identities)
         elif not isinstance(part, Scalar):
@@ -78,11 +104,11 @@ def export_graph(root):
     return {'rays': rows}
 
 
-def _operand(row):
+def _operand(row, child_at):
     keys = {'radius', 'direction'}
     if 'interior' in row:
         _shape(row, keys | {'interior'})
-        child = _read(row['interior'])
+        child = child_at(row['interior'])
         for policy in ('root-endpoint-v1', 'exit-heading-v1'):
             try:
                 part = Closed(child, policy)
@@ -108,7 +134,7 @@ def _operand(row):
     return Participant.atom(carrier, carrier.identities[index.numerator])
 
 
-def _read(data):
+def _read(data, child_at):
     if type(data) is not dict:
         raise ValueError('GEOMETRY_REQUIRED')
     if 'hinge' in data:
@@ -116,7 +142,7 @@ def _read(data):
         if type(data['hinge']) is not list or len(data['hinge']) != 2:
             raise ValueError('TWO_SIDES_REQUIRED')
         left, right = data['hinge']
-        return join(left=_read(left), right=_read(right))
+        return join(left=child_at(left), right=child_at(right))
     _shape(data, ('rays',))
     if type(data['rays']) is not list or not data['rays']:
         raise ValueError('NONEMPTY_FRAME_REQUIRED')
@@ -124,13 +150,29 @@ def _read(data):
     radii = [_rational(row['radius']) for row in rows]
     if radii[0] <= 0 or any(b != 2*a for a, b in zip(radii, radii[1:])):
         raise ValueError('DYADIC_RADII_REQUIRED')
-    return stack(participants=tuple(map(_operand, rows)), radius=2*radii[-1])
+    return stack(participants=tuple(_operand(row, child_at) for row in rows), radius=2*radii[-1])
 
 
 def replay_graph(record):
     """Recover spatial order from radii. Coincident bindings select endpoint first."""
     try:
-        return _read(record)
+        _shape(record, ('frames',))
+        frames = record['frames']
+        if type(frames) is not list or not frames:
+            raise ValueError('NONEMPTY_GEOMETRY_REQUIRED')
+        built, used = [], set()
+
+        def child_at(i):
+            if type(i) is not int or not 0 <= i < len(built):
+                raise ValueError('INVALID_INTERIOR_OFFSET')
+            used.add(i)
+            return built[i]
+
+        for frame in frames:
+            built.append(_read(frame, child_at))
+        if len(used) != len(built) - 1:
+            raise ValueError('UNATTACHED_FRAME')
+        return built[-1]
     except (TypeError, KeyError, IndexError, AttributeError, RecursionError) as exc:
         raise ValueError('INVALID_LOCAL_GEOMETRY') from exc
 

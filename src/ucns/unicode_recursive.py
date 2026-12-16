@@ -338,7 +338,7 @@ def close_unicode(participants, *, bearings=None, relation, source, radius=1, ro
 def export_unicode_graph(root):
     """Transport local frames. Provenance and display spellings are excluded."""
     validate_unicode(root)
-    frames = {}
+    frames, offsets = [], {}
     for obj in _ordered_objects(root):
         if type(obj) is UnicodeGlyphGonol:
             frame = {'turn': _pair(obj.turn)}
@@ -347,13 +347,14 @@ def export_unicode_graph(root):
         else:
             frame = {'radius': _pair(obj.radius),
                      'rotations': [_pair(t) for t in obj.rotations],
-                     'interiors': [frames[id(p)] for p in obj.participants]}
+                     'interiors': [offsets[id(p)] for p in obj.participants]}
             if type(obj) is UnicodeSum:
                 frame['resultant'] = obj.resultant.record()
             else:
                 frame['bearings'] = [_pair(t) for t in obj.bearings]
-        frames[id(obj)] = frame
-    return frames[id(root)]
+        offsets[id(obj)] = len(frames)
+        frames.append(frame)
+    return {'frames': frames}
 
 
 def _rational(value):
@@ -369,14 +370,13 @@ def _rational(value):
 def replay_unicode_graph(record):
     """Recover a Unicode construction from local angular and radial data."""
     try:
-        work, active, built = [(record, False)], set(), {}
-        while work:
-            data, ready = work.pop()
-            key = id(data)
+        if (type(record) is not dict or set(record) != {'frames'}
+                or type(record['frames']) is not list or not record['frames']):
+            raise ValueError('NONEMPTY_GEOMETRY_REQUIRED')
+        built, used = [], set()
+        for data in record['frames']:
             if type(data) is not dict:
                 raise ValueError('FRAME_REQUIRED')
-            if key in built:
-                continue
             if 'turn' in data:
                 obj = UnicodeGlyphGonol(scalar_from_turn(_rational(data['turn'])))
                 local = {'turn': _pair(obj.turn)}
@@ -388,15 +388,10 @@ def replay_unicode_graph(record):
                 interiors = data['interiors']
                 if type(interiors) is not list or not interiors:
                     raise ValueError('NONEMPTY_INTERIORS_REQUIRED')
-                if not ready:
-                    if key in active:
-                        raise ValueError('CYCLIC_UNICODE_GEOMETRY')
-                    active.add(key)
-                    work.append((data, True))
-                    work.extend((child, False) for child in reversed(interiors))
-                    continue
-                active.remove(key)
-                children = tuple(built[id(child)] for child in interiors)
+                if any(type(i) is not int or not 0 <= i < len(built) for i in interiors):
+                    raise ValueError('INVALID_INTERIOR_OFFSET')
+                used.update(interiors)
+                children = tuple(built[i] for i in interiors)
                 rotations = tuple(map(_rational, data['rotations']))
                 radius = _rational(data['radius'])
                 if 'bearings' in data:
@@ -410,7 +405,9 @@ def replay_unicode_graph(record):
                 data = {k: v for k, v in data.items() if k != 'interiors'}
             if json.dumps(local, sort_keys=True) != json.dumps(data, sort_keys=True, allow_nan=False):
                 raise ValueError('GEOMETRY_MISMATCH')
-            built[key] = obj
-        return built[id(record)]
+            built.append(obj)
+        if len(used) != len(built) - 1:
+            raise ValueError('UNATTACHED_FRAME')
+        return built[-1]
     except (KeyError, TypeError, AttributeError, ArithmeticError, RecursionError) as exc:
         raise ValueError('INVALID_UNICODE_GEOMETRY') from exc
