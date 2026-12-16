@@ -4,8 +4,8 @@
 #   module_kind: candidate
 #   summary: candidate gonol motion over a definition walk; each step advances a NativeMobiusState by the ordered-concatenation displacement candidate while radius and layer are recorded from the canonical radial map and deck translations
 #   owner: Erin Spencer
-#   public_surface: SCHEMA, VERSION, MotionError, MotionStepRecord, MotionRecord, build_motion, replay_motion
-#   internal_surface: cumulative native-mobius advancement, per-step radius/layer, canonical receipt serialization
+#   public_surface: SCHEMA, VERSION, MotionError, MotionStepRecord, MotionRecord, build_motion
+#   internal_surface: cumulative native-mobius advancement, per-step radius/layer
 #   auth_boundary: none
 #   storage_boundary: immutable records only
 #   network_boundary: none
@@ -39,8 +39,8 @@
 #   since: 2026-09-20
 #
 # id: motion_fails_closed
-#   given: malformed walk residues or a malformed receipt
-#   then: construction or replay raises MotionError rather than inventing motion
+#   given: malformed walk residues
+#   then: construction raises MotionError rather than inventing motion
 #   class: safety
 #   since: 2026-09-19
 # === END CONTRACTS ===
@@ -59,8 +59,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from fractions import Fraction
-from hashlib import sha256
-import json
 from math import isfinite
 from typing import Any
 
@@ -117,7 +115,6 @@ class MotionRecord:
     end_radius: float
     end_layer: int
     total_turn: Fraction
-    receipt_sha256: str
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -131,17 +128,7 @@ class MotionRecord:
             "end_radius": repr(self.end_radius),
             "end_layer": self.end_layer,
             "total_turn": f"{self.total_turn.numerator}/{self.total_turn.denominator}",
-            "receipt_sha256": self.receipt_sha256,
         }
-
-    def canonical_bytes(self) -> bytes:
-        payload = self.as_dict()
-        payload.pop("receipt_sha256", None)
-        return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-
-    def receipt_bytes(self) -> bytes:
-        return json.dumps(self.as_dict(), sort_keys=True, separators=(",", ":")).encode("utf-8")
-
 
 def _coerce_channel(name: str, value: int) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
@@ -195,22 +182,6 @@ def build_motion(
         end_radius = radius
         end_layer = layer
 
-    payload = {
-        "schema": SCHEMA,
-        "version": VERSION,
-        "displacement_candidate": _DISPLACEMENT_CANDIDATE,
-        "displacement_candidate_status": _DISPLACEMENT_CANDIDATE_STATUS,
-        "steps": [step.as_dict() for step in steps],
-        "end_phase": f"{state.phase_turns.numerator}/{state.phase_turns.denominator}",
-        "end_frame": state.frame.value,
-        "end_radius": repr(end_radius),
-        "end_layer": end_layer,
-        "total_turn": f"{total_turn.numerator}/{total_turn.denominator}",
-    }
-    receipt = sha256(
-        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
-
     return MotionRecord(
         schema=SCHEMA,
         version=VERSION,
@@ -222,33 +193,7 @@ def build_motion(
         end_radius=end_radius,
         end_layer=end_layer,
         total_turn=total_turn,
-        receipt_sha256=receipt,
     )
-
-
-def replay_motion(data: bytes) -> MotionRecord:
-    """Rebuild the motion record and verify it byte-for-byte."""
-
-    if not isinstance(data, bytes):
-        raise MotionError("receipt must be bytes")
-    try:
-        obj = json.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise MotionError("receipt is not valid canonical JSON") from exc
-    if not isinstance(obj, dict):
-        raise MotionError("receipt root must be an object")
-    if obj.get("schema") != SCHEMA or obj.get("version") != VERSION:
-        raise MotionError("receipt schema or version mismatch")
-    walk = tuple(
-        (step["ordinal"], step["semantic"], step["context"])
-        for step in obj["steps"]
-    )
-    record = build_motion(walk)
-    if record.receipt_sha256 != obj.get("receipt_sha256"):
-        raise MotionError("receipt digest does not match replayed motion")
-    if record.receipt_bytes() != data:
-        raise MotionError("receipt does not replay byte-identically")
-    return record
 
 
 __all__ = [
@@ -258,5 +203,4 @@ __all__ = [
     "MotionStepRecord",
     "MotionRecord",
     "build_motion",
-    "replay_motion",
 ]

@@ -82,7 +82,7 @@
 #
 # id: geometry_public_surface_includes_motion_candidate
 #   given: the active ucns package facade is imported
-#   then: the motion record, error, builder, replay, and the motion falsification controls and runner are public with candidate standing
+#   then: the motion record, error and builder are public with candidate standing
 #   class: correctness
 #   since: 2026-09-19
 #
@@ -292,14 +292,6 @@ from .motion import (
     MotionStepRecord,
     MotionRecord,
     build_motion,
-    replay_motion,
-)
-from .motion_falsification import (
-    SCHEMA as MOTION_FALSIFICATION_SCHEMA,
-    VERSION as MOTION_FALSIFICATION_VERSION,
-    MOTION_FALSIFIER_CONTROLS,
-    MotionFalsificationError,
-    run_motion_falsification,
 )
 from .scale_action import (
     SCHEMA as SCALE_ACTION_SCHEMA,
@@ -418,13 +410,9 @@ __all__ = list(dict.fromkeys([
     "derive_lattice_from_deck_translations",
     "derive_lattice_from_modular_orbit",
     "lifted_preimages",
-    "MOTION_FALSIFIER_CONTROLS",
-    "MOTION_FALSIFICATION_SCHEMA",
-    "MOTION_FALSIFICATION_VERSION",
     "MOTION_SCHEMA",
     "MOTION_VERSION",
     "MotionError",
-    "MotionFalsificationError",
     "MotionRecord",
     "MotionStepRecord",
     "monomial_value",
@@ -445,7 +433,6 @@ __all__ = list(dict.fromkeys([
     "replay_displacement_selection",
     "replay_lattice_carrier",
     "replay_lifted_displacement",
-    "replay_motion",
     "replay_placement_frame",
     "replay_radius_recursion",
     "replay_scale_action_record",
@@ -458,7 +445,6 @@ __all__ = list(dict.fromkeys([
     "run_lift_selection_gate",
     "replay_lift_selection_gate",
     "run_modular_orbit_permutation_control",
-    "run_motion_falsification",
     "SELECTION_CONTROLS",
     "same_lifted_position",
     "same_visible_position",
