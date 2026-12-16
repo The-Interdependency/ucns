@@ -1,4 +1,4 @@
-# ratios: loc_comments=426:110 imports_exports=8:17 calls_definitions=220:71
+# ratios: loc_comments=468:115 imports_exports=9:17 calls_definitions=243:77
 # === MODULE_BUILD ===
 # id: ucns_attachment_stack
 #   module_name: attachment_stack
@@ -25,6 +25,9 @@
 # id: attachment_geometry_without_evidence
 #   given: admitted turns, local radii and the selected geometric operations
 #   then: construction and direction algebra require no digest, source, record, identity label or child lookup
+# id: attachment_recursive_origins
+#   given: a Unicode disc construction, including rigid joins and repeated occurrences
+#   then: its normalized origin products recover grouping independently of labels and projected headings
 # id: attachment_scalar_projection
 #   given: the rays of one direct scalar disc stack and its SPACE direction
 #   then: increasing dyadic radii and successive heading differences recover the exact scalar sequence, not a grouping claim
@@ -74,6 +77,7 @@ from fractions import Fraction
 from itertools import groupby
 import math
 
+from . import origin_lines
 from .scalar_bearing import scalar_from_turn, unicode_scalar_turn
 from .ordinal_affixiation import Participant, _integer, _positive, _text
 
@@ -275,15 +279,15 @@ class Closed:
     @property
     def direction(self):
         if self.bearing == 'exit-heading-v1':
-            return self.interior.history.exit_heading
+            return self.interior.projection.exit_heading
         # A finite dyadic stack cannot have a zero endpoint: its newest radius
         # exceeds the sum of every earlier radius, regardless of directions.
-        return Direction(endpoints=((self.interior.history, 1),))
+        return Direction(endpoints=((self.interior.projection, 1),))
 
 
 @dataclass(frozen=True, slots=True)
 class GeometricHistory:
-    """Placement and additive motion only. This projection can lose grouping.
+    """Placement, additive motion and normalized origin products when available.
 
     A dyadic frame has a common radius. A rigid terminal join retains the
     placement radii without a common frame contraction. Neither needs labels.
@@ -291,6 +295,7 @@ class GeometricHistory:
     radius: Fraction | None
     rays: tuple[Ray, ...]
     additive_path: tuple[Ray, ...] | None
+    origins: tuple | None = field(default=None, repr=False)
 
     def __post_init__(self):
         if not isinstance(self.rays, tuple) or not self.rays or not all(isinstance(r, Ray) for r in self.rays):
@@ -310,8 +315,12 @@ class GeometricHistory:
     def history(self):
         return self
 
+    @property
+    def projection(self):
+        return self
+
     @classmethod
-    def stack(cls, operands, *, radius=1):
+    def stack(cls, operands, *, radius=1, _project=False):
         """Apply dyadic placement and propagate unreduced scalar displacements."""
         radius = _positive(radius)
         if not isinstance(operands, tuple) or not operands:
@@ -330,7 +339,7 @@ class GeometricHistory:
             elif isinstance(part, Closed):
                 direction = part.direction
                 if motion is not None:
-                    child = part.interior.history
+                    child = part.interior.projection
                     path = child.additive_path
                     if path is None or child.radius is None:
                         motion = None
@@ -342,7 +351,8 @@ class GeometricHistory:
                 raise TypeError('declared primitive or explicitly bound closed stack required')
             heading = heading.compose(direction)
             rays.append(Ray(radius / (1 << (n - i)), heading))
-        return cls(radius, tuple(rays), None if motion is None else tuple(motion))
+        return cls(radius, tuple(rays), None if motion is None else tuple(motion),
+                   None if _project else _origins(operands))
 
     @classmethod
     def join(cls, incoming, outgoing):
@@ -351,7 +361,9 @@ class GeometricHistory:
             raise TypeError('geometric histories required')
         rays = incoming.rays + common_view(outgoing, space=incoming.exit_heading)
         a, b = incoming.additive_path, outgoing.additive_path
-        return cls(None, rays, None if a is None or b is None else a + b)
+        products = (None if incoming.origins is None or outgoing.origins is None else
+                    origin_lines.hinge(incoming.origins, outgoing.origins))
+        return cls(None, rays, None if a is None or b is None else a + b, products)
 
     @property
     def exit_heading(self):
@@ -375,9 +387,10 @@ class GeometricHistory:
         return project_scalar_motion(self.additive_path)
 
     def record(self):
-        """Only exact geometry; equal projections need not imply equal interiors."""
+        """Only exact geometry. Missing origins explicitly denote projection loss."""
         return {'radius': None if self.radius is None else _pair(self.radius),
                 'rays': [r.record() for r in self.rays],
+                'origins': None if self.origins is None else origin_lines.products_record(self.origins),
                 'motion': None if self.additive_path is None else [r.record() for r in self.additive_path]}
 
     def endpoint_nonzero(self):
@@ -427,25 +440,29 @@ class DiskStack:
         admitted = tuple(Direction(p.carrier.turn(p.identity))
                          if isinstance(p, Participant) and p.interior is None else p
                          for p in self.participants)
-        path = GeometricHistory.stack(admitted, radius=self.radius)
+        path = GeometricHistory.stack(admitted, radius=self.radius, _project=True)
         object.__setattr__(self, 'rays', path.rays)
         object.__setattr__(self, 'additive_path', path.additive_path)
 
     @property
-    def history(self):
+    def projection(self):
         return GeometricHistory(self.radius, self.rays, self.additive_path)
 
     @property
+    def history(self):
+        return GeometricHistory(self.radius, self.rays, self.additive_path, self.origin_geometry())
+
+    @property
     def exit_heading(self):
-        return self.history.exit_heading
+        return self.projection.exit_heading
 
     @property
     def endpoint(self):
-        return self.history.endpoint
+        return self.projection.endpoint
 
     @property
     def additive_resultant(self):
-        return self.history.additive_resultant
+        return self.projection.additive_resultant
 
     def depth(self, ordinal):
         _integer(ordinal, 'ordinal')
@@ -459,13 +476,16 @@ class DiskStack:
 
     def recover(self):
         """Project scalars from motion. This does not infer nesting from a sum."""
-        return self.history.recover()
+        return self.projection.recover()
 
     def endpoint_nonzero(self):
-        return self.history.endpoint_nonzero()
+        return self.projection.endpoint_nonzero()
+
+    def origin_geometry(self):
+        """Materialize normalized products only when requested (quadratic space)."""
+        return _origins(self)
 
     def record(self):
-        """Project motion and placement, never the composition tree."""
         return self.history.record()
 
 
@@ -527,30 +547,64 @@ class AttachmentJoin:
                 _text(getattr(self, name), name)
         if not all(isinstance(x, (DiskStack, AttachmentJoin)) for x in (self.left, self.right)):
             raise TypeError('closed native components required')
-        path = GeometricHistory.join(self.left.history, self.right.history)
+        path = GeometricHistory.join(self.left.projection, self.right.projection)
         object.__setattr__(self, 'rays', path.rays)
         object.__setattr__(self, 'additive_path', path.additive_path)
 
     @property
-    def history(self):
+    def projection(self):
         return GeometricHistory(None, self.rays, self.additive_path)
 
     @property
+    def history(self):
+        return GeometricHistory(None, self.rays, self.additive_path, self.origin_geometry())
+
+    @property
     def exit_heading(self):
-        return self.history.exit_heading
+        return self.projection.exit_heading
 
     @property
     def endpoint(self):
-        return self.history.endpoint
+        return self.projection.endpoint
 
     def recover(self):
-        return self.history.recover()
+        return self.projection.recover()
+
+    def origin_geometry(self):
+        """Preserve the rigid cut independently of its terminal projection."""
+        return _origins(self)
 
     def record(self):
         return self.history.record()
 
     def endpoint_nonzero(self):
-        return self.history.endpoint_nonzero()
+        return self.projection.endpoint_nonzero()
+
+
+def _origins(root):
+    """Fold exact turns and already closed subspaces, never archival identities."""
+    work, values = [root], []
+    if isinstance(root, tuple):
+        work = [(origin_lines.close, len(root)), *reversed(root)]
+    while work:
+        item = work.pop()
+        if isinstance(item, Scalar):
+            values.append(origin_lines.line(item.turn))
+        elif isinstance(item, DiskStack):
+            work.append((origin_lines.close, len(item.participants)))
+            work.extend(reversed(item.participants))
+        elif isinstance(item, AttachmentJoin):
+            work.extend(((origin_lines.hinge, 2), item.right, item.left))
+        elif isinstance(item, Closed):
+            work.append(item.interior)
+        elif isinstance(item, GeometricHistory) and item.origins is not None:
+            values.append(item.origins)
+        elif isinstance(item, tuple):
+            operation, count = item
+            values[-count:] = [operation(*values[-count:])]
+        else:
+            return None  # A projection or registry cannot supply missing interiors.
+    return values[0]
 
 
 def join(identity=None, left=None, right=None, *, relation=None, source=None):
@@ -640,4 +694,4 @@ def display(point):
             raise ArithmeticError('DISPLAY_COLLAPSE; use exact expressions')
         values.append(result / abs(result) if isinstance(vector, _Endpoint) else result)
     return values[0]
-# ratios: loc_comments=426:110 imports_exports=8:17 calls_definitions=220:71
+# ratios: loc_comments=468:115 imports_exports=9:17 calls_definitions=243:77
