@@ -93,3 +93,10 @@ and Twine gates before a broader claim.
   affixiation and native complete-state lifts remains unselected.
 - Non-regular unicursal paths, variable strides, and declared multi-cycle
   compounds are outside this particular family.
+
+## Version 2
+
+The ordered turns determine the start and directed stride on the declared
+carrier. Replay derives both from the first two turns and checks the entire
+walk. The parent radius and coupling scale remain explicit because their
+product alone cannot identify both. Rebuild older records from their producer.

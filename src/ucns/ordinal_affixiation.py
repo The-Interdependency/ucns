@@ -6,7 +6,7 @@
 #   summary: exact ordinal contraction on an explicit ordered carrier
 #   owner: Erin Spencer
 #   public_surface: Carrier, Participant, Placement, Construction, affixiate
-#   internal_surface: canonical receipts and validated exact inputs
+#   internal_surface: exact local placements and validated exact inputs
 #   auth_boundary: none
 #   storage_boundary: none
 #   network_boundary: none
@@ -176,15 +176,16 @@ class Placement:
         return radius * math.cos(angle), radius * math.sin(angle)
 
     def record(self) -> dict:
+        child = self.participant.interior
+        return self._local_record(None if child is None else child.record())
+
+    def _local_record(self, interior):
         phase = self.turn
-        return {'identity': self.participant.identity,
-                'carrier_receipt': self.participant.carrier.receipt,
-                'index': self.participant.carrier.index(self.participant.identity),
-                'arity': len(self.participant.carrier.identities),
+        return {'carrier': list(self.participant.carrier.identities),
+                'carrier_source': self.participant.carrier.source,
                 'turn': [phase.numerator, phase.denominator],
                 'radius': {'numerator': 1, 'power_of_two_denominator': self.exponent},
-                'interior_receipt': (self.participant.interior.receipt
-                                     if self.participant.interior is not None else None)}
+                'interior': interior}
 
 
 @dataclass(frozen=True, slots=True)
@@ -195,7 +196,6 @@ class Construction:
     origin: str
     relation: str
     source: str
-    receipt: str = field(init=False)
 
     def __post_init__(self) -> None:
         for name in ('identity', 'origin', 'relation', 'source'):
@@ -205,7 +205,6 @@ class Construction:
         for participant in self.participants:
             if not isinstance(participant, Participant):
                 raise TypeError('all participants must be closed or declared primitive')
-        object.__setattr__(self, 'receipt', _digest(self.record()))
 
     def placement(self, ordinal: int) -> Placement:
         _integer(ordinal, 'ordinal')
@@ -214,20 +213,42 @@ class Construction:
         return Placement(self.participants[ordinal], len(self.participants) - ordinal)
 
     def record(self) -> dict:
-        return {'schema': 'ucns.ordinal-affixiation.v1', 'identity': self.identity,
-                'origin': self.origin, 'relation': self.relation, 'source': self.source,
-                'placements': [self.placement(i).record() for i in range(len(self.participants))]}
+        # Retain sharing in memory without serializing object identifiers.
+        built = {}
+        work = [(self, False)]
+        while work:
+            frame, ready = work.pop()
+            if id(frame) in built:
+                continue
+            if not ready:
+                work.append((frame, True))
+                work.extend((p.interior, False) for p in frame.participants if p.interior is not None)
+                continue
+            rows = [frame.placement(i)._local_record(
+                None if p.interior is None else built[id(p.interior)])
+                for i, p in enumerate(frame.participants)]
+            built[id(frame)] = {'schema': 'ucns.ordinal-affixiation.v2',
+                                'identity': frame.identity, 'origin': frame.origin,
+                                'source': frame.source, 'relation': frame.relation,
+                                'placements': rows}
+        return built[id(self)]
 
     def recover(self) -> tuple[str, ...]:
-        """Iteratively recover primitive order and multiplicity across arbitrary depth."""
-        recovered: list[str] = []
-        work = list(reversed(self.participants))
+        """Read exact turns against each local carrier, descending into closed rays."""
+        recovered = []
+        work = [self]
         while work:
-            participant = work.pop()
-            if participant.interior is None:
-                recovered.append(participant.identity)
+            item = work.pop()
+            if isinstance(item, Construction):
+                work.extend(item.placement(i) for i in reversed(range(len(item.participants))))
+            elif item.participant.interior is not None:
+                work.append(item.participant.interior)
             else:
-                work.extend(reversed(participant.interior.participants))
+                carrier = item.participant.carrier.identities
+                position = item.turn * len(carrier)
+                if position.denominator != 1 or not 0 <= position < len(carrier):
+                    raise ValueError('turn outside carrier')
+                recovered.append(carrier[position.numerator])
         return tuple(recovered)
 
 

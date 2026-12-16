@@ -40,7 +40,7 @@ The shared abstract carrier distance is not a claim about all planar chords.
 The directed visible walk is not a complete native Mobius-state return or a
 replacement for the ordinal disc stack. No language interpretation is implied.
 Caller-supplied carrier identities and source remain in immutable in-memory
-records; receipts establish reproducibility, not authentication.
+records. The walk is recovered from its ordered exact turns.
 
 Usage::
 
@@ -61,10 +61,10 @@ from fractions import Fraction
 from math import gcd
 
 from .modular_orbit import build_modular_orbit_geometry
-from .ordinal_affixiation import Carrier, _digest
+from .ordinal_affixiation import Carrier
 
 
-SCHEMA = 'ucns.unicursal-shape-candidate.v1'
+SCHEMA = 'ucns.unicursal-shape-candidate.v2'
 
 
 class UnicursalShapeError(ValueError):
@@ -116,7 +116,6 @@ class UnicursalShape:
     vertices: tuple[int, ...] = field(init=False)
     edges: tuple[tuple[int, int], ...] = field(init=False)
     turns: tuple[Fraction, ...] = field(init=False)
-    receipt: str = field(init=False)
 
     def __post_init__(self):
         if (type(self.carrier) is not Carrier or type(self.carrier.identities) is not tuple
@@ -137,8 +136,7 @@ class UnicursalShape:
 
         # Verify the retained carrier against its own constructor and index.
         canonical = Carrier(self.carrier.identities, self.carrier.source)
-        if (self.carrier.receipt != canonical.receipt
-                or self.carrier._index != canonical._index):
+        if self.carrier._index != canonical._index:
             raise UnicursalShapeError('carrier identity mismatch')
 
         geometry = build_modular_orbit_geometry(n, self.stride)
@@ -150,7 +148,6 @@ class UnicursalShape:
         object.__setattr__(self, 'vertices', vertices)
         object.__setattr__(self, 'edges', edges)
         object.__setattr__(self, 'turns', turns)
-        object.__setattr__(self, 'receipt', _digest(self.record(include_receipt=False)))
 
     @property
     def arity(self):
@@ -163,10 +160,6 @@ class UnicursalShape:
     @property
     def source(self):
         return self.carrier.source
-
-    @property
-    def carrier_receipt(self):
-        return self.carrier.receipt
 
     def turn(self, index):
         """Exact turn of a canonical bearing index, not its walk ordinal."""
@@ -182,19 +175,15 @@ class UnicursalShape:
         """Abstract equidistant carrier metric at this radius, not planar distance."""
         return self.carrier.initial_distance(left, right, self.radius)
 
-    def record(self, *, include_receipt=True):
+    def record(self):
         result = {
             'schema': SCHEMA,
             'carrier': {'identities': list(self.carrier.identities),
-                        'source': self.source, 'receipt': self.carrier_receipt},
-            'arity': self.arity, 'stride': self.stride, 'start': self.start,
+                        'source': self.source},
             'parent_radius': _pair(self.parent_radius),
             'coupling_scale': _pair(self.coupling_scale), 'radius': _pair(self.radius),
-            'vertices': list(self.vertices), 'edges': [list(edge) for edge in self.edges],
             'turns': [_pair(turn) for turn in self.turns],
         }
-        if include_receipt:
-            result['receipt'] = self.receipt
         return result
 
 
@@ -206,26 +195,33 @@ def build_unicursal_shape(carrier: Carrier, *, stride: int, start: int = 0,
 
 
 def replay_unicursal_shape(record) -> UnicursalShape:
-    """Rebuild from the declared inputs and verify all exact fields and receipt."""
-    keys = {'schema', 'carrier', 'arity', 'stride', 'start', 'parent_radius',
-            'coupling_scale', 'radius', 'vertices', 'edges', 'turns', 'receipt'}
+    """Derive start and directed stride from the first two turns, then check every turn."""
+    keys = {'schema', 'carrier', 'parent_radius',
+            'coupling_scale', 'radius', 'turns'}
     if type(record) is not dict or record.keys() != keys or record['schema'] != SCHEMA:
         raise UnicursalShapeError('shape record schema mismatch')
     data = record['carrier']
-    if (type(data) is not dict or data.keys() != {'identities', 'source', 'receipt'}
+    if (type(data) is not dict or data.keys() != {'identities', 'source'}
             or type(data['identities']) is not list or type(data['source']) is not str
             or any(type(identity) is not str for identity in data['identities'])):
         raise UnicursalShapeError('carrier record schema mismatch')
     try:
         carrier = Carrier(tuple(data['identities']), data['source'])
+        turns = record['turns']
+        n = len(carrier.identities)
+        if type(turns) is not list or len(turns) != n or n < 2:
+            raise UnicursalShapeError('one turn per vertex required')
+        a, b = (_rational(t) * n for t in turns[:2])
+        if any(t.denominator != 1 or not 0 <= t < n for t in (a, b)):
+            raise UnicursalShapeError('turn outside carrier')
         shape = build_unicursal_shape(
-            carrier, stride=record['stride'], start=record['start'],
+            carrier, stride=(b.numerator - a.numerator) % n, start=a.numerator,
             parent_radius=_rational(record['parent_radius']),
             coupling_scale=_rational(record['coupling_scale']))
     except (TypeError, ValueError) as exc:
         raise UnicursalShapeError('invalid shape construction') from exc
     if not _exact_equal(record, shape.record()):
-        raise UnicursalShapeError('shape record or receipt does not replay exactly')
+        raise UnicursalShapeError('shape geometry does not replay exactly')
     return shape
 
 
