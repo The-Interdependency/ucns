@@ -2,10 +2,10 @@
 # id: ucns_displacement_selection
 #   module_name: displacement_selection
 #   module_kind: selection
-#   summary: executes the preregistered modular-orbit permutation control and, when every applicable control survives, records a scoped displacement-law selection receipt
+#   summary: executes the preregistered modular-orbit permutation control and, when every applicable control survives, records a scoped displacement-law selection decision
 #   owner: Erin Spencer
-#   public_surface: SCHEMA, VERSION, SELECTION_CONTROLS, DisplacementSelectionError, run_modular_orbit_permutation_control, run_displacement_selection, replay_displacement_selection
-#   internal_surface: frozen modular-orbit comparison criterion, control execution, scoped ratification receipt
+#   public_surface: SCHEMA, VERSION, SELECTION_CONTROLS, DisplacementSelectionError, run_modular_orbit_permutation_control, run_displacement_selection
+#   internal_surface: frozen modular-orbit comparison criterion, control execution, scoped ratification decision
 #   auth_boundary: none
 #   storage_boundary: immutable records only
 #   network_boundary: none
@@ -32,11 +32,6 @@
 #   class: doctrine
 #   since: 2026-09-19
 #
-# id: selection_receipt_is_scoped_and_replayable
-#   given: a selection decision
-#   then: the scoped ratification receipt carries a canonical digest and replays byte-identically, and records the covering congruence class
-#   class: correctness
-#   since: 2026-09-19
 # === END CONTRACTS ===
 
 """Execute the missing preregistered control and record scoped selection.
@@ -59,9 +54,7 @@ continuum covering lift remains hmmm.
 
 from __future__ import annotations
 
-import json
 from fractions import Fraction
-from hashlib import sha256
 from typing import Any
 
 from .direct_mobius import native_mobius_state
@@ -71,7 +64,7 @@ from .placement_frame import build_placement_frame
 from .visible_displacement import build_visible_displacement
 
 SCHEMA = "ucns.displacement-selection"
-VERSION = "0.1.0"
+VERSION = "0.3.0"
 _MODULUS = 157
 
 SELECTION_CONTROLS: dict[str, str] = {
@@ -261,40 +254,12 @@ def run_displacement_selection() -> dict[str, Any]:
         "version": VERSION,
         "controls": SELECTION_CONTROLS,
         "modular_orbit_permutation": modular,
-        "falsification_receipt": falsification.receipt_sha256,
         "decisions": decisions,
         "selected": selected,
         "covering_congruence": covering_congruence,
         "hmmm": _HMMM,
     }
-    payload["receipt_sha256"] = sha256(
-        json.dumps(
-            {key: value for key, value in payload.items() if key != "receipt_sha256"},
-            sort_keys=True,
-            separators=(",", ":"),
-        ).encode("utf-8")
-    ).hexdigest()
     return payload
-
-
-def replay_displacement_selection(data: bytes) -> dict[str, Any]:
-    """Recompute the selection receipt and verify byte-identically."""
-
-    if not isinstance(data, bytes):
-        raise DisplacementSelectionError("receipt must be bytes")
-    try:
-        obj = json.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise DisplacementSelectionError("receipt is not valid canonical JSON") from exc
-    if obj.get("schema") != SCHEMA or obj.get("version") != VERSION:
-        raise DisplacementSelectionError("receipt schema or version mismatch")
-    rebuilt = run_displacement_selection()
-    if rebuilt["receipt_sha256"] != obj.get("receipt_sha256"):
-        raise DisplacementSelectionError("receipt digest does not match recomputation")
-    rebuilt_bytes = json.dumps(rebuilt, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    if rebuilt_bytes != data:
-        raise DisplacementSelectionError("receipt does not replay byte-identically")
-    return rebuilt
 
 
 __all__ = [
@@ -304,5 +269,4 @@ __all__ = [
     "DisplacementSelectionError",
     "run_modular_orbit_permutation_control",
     "run_displacement_selection",
-    "replay_displacement_selection",
 ]

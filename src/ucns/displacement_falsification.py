@@ -5,7 +5,7 @@
 #   summary: runs the implemented displacement controls, propagates hard-gate failures, and exposes the preregistered modular-orbit control as unresolved
 #   owner: Erin Spencer
 #   public_surface: SCHEMA, VERSION, FALSIFIER_CONTROLS, FalsificationError, FalsificationReport, run_falsification
-#   internal_surface: control execution, exact comparison, canonical receipt serialization
+#   internal_surface: control execution, exact comparison, direct geometric output
 #   auth_boundary: none
 #   storage_boundary: immutable records only
 #   network_boundary: none
@@ -77,8 +77,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from fractions import Fraction
-from hashlib import sha256
-import json
 from typing import Any
 
 from .displacement_law import (
@@ -89,7 +87,7 @@ from .displacement_law import (
 from .placement_frame import build_placement_frame
 
 SCHEMA = "ucns.displacement-falsification"
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 
 FALSIFIER_CONTROLS: dict[str, str] = {
     "null": "all three residue channels zero/neutral",
@@ -127,7 +125,6 @@ class FalsificationReport:
     refuted: dict[str, list[str]]
     survivors: dict[str, list[str]]
     hmmm: str
-    receipt_sha256: str
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -139,16 +136,7 @@ class FalsificationReport:
             "refuted": self.refuted,
             "survivors": self.survivors,
             "hmmm": self.hmmm,
-            "receipt_sha256": self.receipt_sha256,
         }
-
-    def canonical_bytes(self) -> bytes:
-        payload = self.as_dict()
-        payload.pop("receipt_sha256", None)
-        return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-
-    def receipt_bytes(self) -> bytes:
-        return json.dumps(self.as_dict(), sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
 def _result(ok: bool, detail: str) -> dict[str, Any]:
@@ -207,14 +195,10 @@ def run_falsification() -> FalsificationReport:
                 if name == "ordered-concatenation":
                     sub_ok = (
                         first.ordered_concatenation == second.ordered_concatenation
-                        and first.ordered_concatenation.receipt_sha256
-                        == second.ordered_concatenation.receipt_sha256
                     )
                 else:
                     sub_ok = (
                         first.placement_frame == second.placement_frame
-                        and first.placement_frame.receipt_sha256
-                        == second.placement_frame.receipt_sha256
                     )
                 ok = ok and sub_ok
                 detail_parts.append(f"{triple}:{'exact' if sub_ok else 'drift'}")
@@ -328,19 +312,6 @@ def run_falsification() -> FalsificationReport:
         refuted[name] = [control for control, outcome in controls.items() if not outcome["ok"]]
         survivors[name] = [control for control, outcome in controls.items() if outcome["ok"]]
 
-    payload = {
-        "schema": SCHEMA,
-        "version": VERSION,
-        "candidates": DISPLACEMENT_LAW_CANDIDATES,
-        "controls": FALSIFIER_CONTROLS,
-        "results": results,
-        "refuted": refuted,
-        "survivors": survivors,
-        "hmmm": _HMMM,
-    }
-    receipt = sha256(
-        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
 
     return FalsificationReport(
         schema=SCHEMA,
@@ -351,7 +322,6 @@ def run_falsification() -> FalsificationReport:
         refuted=refuted,
         survivors=survivors,
         hmmm=_HMMM,
-        receipt_sha256=receipt,
     )
 
 

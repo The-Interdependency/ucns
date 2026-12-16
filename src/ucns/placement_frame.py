@@ -4,8 +4,8 @@
 #   module_kind: candidate
 #   summary: maps the three evidence residue channels into the established placement frame (angle from the 157-position carrier, radius from the canonical radial map, layer from deck recursion) using only UCNS primitives
 #   owner: Erin Spencer
-#   public_surface: SCHEMA, VERSION, PlacementFrameError, PlacementFrameRecord, build_placement_frame, replay_placement_frame
-#   internal_surface: channel-to-axis candidate mapping, exact rational angle/layer arithmetic, canonical receipt serialization
+#   public_surface: SCHEMA, VERSION, PlacementFrameError, PlacementFrameRecord, build_placement_frame
+#   internal_surface: channel-to-axis candidate mapping, exact rational angle/layer arithmetic, direct geometric output
 #   auth_boundary: none
 #   storage_boundary: immutable records only
 #   network_boundary: none
@@ -53,8 +53,8 @@
 #   since: 2026-09-15
 #
 # id: placement_frame_fails_closed
-#   given: non-integer channels, non-finite semantic breadth, or a malformed receipt
-#   then: construction or replay raises PlacementFrameError rather than inventing a mapping
+#   given: non-integer channels, non-finite semantic breadth
+#   then: construction raises PlacementFrameError rather than inventing a mapping
 #   class: safety
 #   since: 2026-09-15
 # === END CONTRACTS ===
@@ -78,8 +78,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from fractions import Fraction
-from hashlib import sha256
-import json
 from math import isfinite, pi
 from typing import Any
 
@@ -88,7 +86,7 @@ from .direct_mobius import NativeMobiusState, native_mobius_state
 from .public_gonol import PUBLIC_GONOL_157
 
 SCHEMA = "ucns.placement-frame-candidate"
-VERSION = "0.1.0"
+VERSION = "0.3.0"
 _MODULUS = len(PUBLIC_GONOL_157)
 
 _CHANNEL_MAPPING = {
@@ -121,7 +119,6 @@ class PlacementFrameRecord:
     lifted_angle: float
     channel_mapping: dict[str, str]
     hmmm: str
-    receipt_sha256: str
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -140,16 +137,7 @@ class PlacementFrameRecord:
             "lifted_angle": repr(self.lifted_angle),
             "channel_mapping": self.channel_mapping,
             "hmmm": self.hmmm,
-            "receipt_sha256": self.receipt_sha256,
         }
-
-    def canonical_bytes(self) -> bytes:
-        payload = self.as_dict()
-        payload.pop("receipt_sha256", None)
-        return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-
-    def receipt_bytes(self) -> bytes:
-        return json.dumps(self.as_dict(), sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
 def _coerce_channel(name: str, value: int) -> int:
@@ -180,26 +168,6 @@ def build_placement_frame(
     layer = context_residue % 2
     lifted_angle = (layer * VISIBLE_PERIOD) % LIFTED_PERIOD
 
-    payload = {
-        "schema": SCHEMA,
-        "version": VERSION,
-        "ordinal": ordinal_residue,
-        "semantic": semantic_residue,
-        "context": context_residue,
-        "angle_turn": f"{angle_turn.numerator}/{angle_turn.denominator}",
-        "mobius": {
-            "phase_turns": f"{mobius.phase_turns.numerator}/{mobius.phase_turns.denominator}",
-            "frame": mobius.frame.value,
-        },
-        "radius": repr(radius),
-        "layer": layer,
-        "lifted_angle": repr(lifted_angle),
-        "channel_mapping": _CHANNEL_MAPPING,
-        "hmmm": _HMMM,
-    }
-    receipt = sha256(
-        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
 
     return PlacementFrameRecord(
         schema=SCHEMA,
@@ -214,34 +182,7 @@ def build_placement_frame(
         lifted_angle=lifted_angle,
         channel_mapping=_CHANNEL_MAPPING,
         hmmm=_HMMM,
-        receipt_sha256=receipt,
     )
-
-
-def replay_placement_frame(data: bytes) -> PlacementFrameRecord:
-    """Rebuild the frame record and verify it byte-for-byte."""
-
-    if not isinstance(data, bytes):
-        raise PlacementFrameError("receipt must be bytes")
-    try:
-        obj = json.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise PlacementFrameError("receipt is not valid canonical JSON") from exc
-    if not isinstance(obj, dict):
-        raise PlacementFrameError("receipt root must be an object")
-    if obj.get("schema") != SCHEMA or obj.get("version") != VERSION:
-        raise PlacementFrameError("receipt schema or version mismatch")
-
-    record = build_placement_frame(
-        ordinal=obj["ordinal"],
-        semantic=obj["semantic"],
-        context=obj["context"],
-    )
-    if record.receipt_sha256 != obj.get("receipt_sha256"):
-        raise PlacementFrameError("receipt digest does not match replayed frame")
-    if record.receipt_bytes() != data:
-        raise PlacementFrameError("receipt does not replay byte-identically")
-    return record
 
 
 __all__ = [
@@ -250,5 +191,4 @@ __all__ = [
     "PlacementFrameError",
     "PlacementFrameRecord",
     "build_placement_frame",
-    "replay_placement_frame",
 ]

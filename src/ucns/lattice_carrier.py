@@ -4,8 +4,8 @@
 #   module_kind: candidate
 #   summary: abstract lattice/carrier primitive derived from existing UCNS primitives; the discrete address space in which UCNS structures and transitions are placed
 #   owner: Erin Spencer
-#   public_surface: SCHEMA, VERSION, LatticeCarrierError, LatticeAddress, LatticeCarrierRecord, build_lattice_address, derive_lattice_from_deck_translations, derive_lattice_from_modular_orbit, replay_lattice_carrier
-#   internal_surface: canonical address normalization, deck and modular lattice derivation, canonical receipt serialization
+#   public_surface: SCHEMA, VERSION, LatticeCarrierError, LatticeAddress, LatticeCarrierRecord, build_lattice_address, derive_lattice_from_deck_translations, derive_lattice_from_modular_orbit
+#   internal_surface: canonical address normalization, deck and modular lattice derivation, direct geometric output
 #   auth_boundary: none
 #   storage_boundary: immutable records only
 #   network_boundary: none
@@ -41,8 +41,8 @@
 #   since: 2026-09-16
 #
 # id: lattice_carrier_fails_closed
-#   given: malformed addresses, moduli, or receipts
-#   then: construction or replay raises LatticeCarrierError rather than inventing a lattice
+#   given: malformed addresses or moduli
+#   then: construction raises LatticeCarrierError rather than inventing a lattice
 #   class: safety
 #   since: 2026-09-16
 # === END CONTRACTS ===
@@ -65,14 +65,12 @@ UCNS already derives lattice structure from existing primitives:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from hashlib import sha256
-import json
 from typing import Any
 
 from .modular_orbit import ModularOrbitError, build_modular_orbit_geometry
 
 SCHEMA = "ucns.lattice-carrier-candidate"
-VERSION = "0.1.0"
+VERSION = "0.3.0"
 
 _HMMM = (
     "UCNS already derives lattice structure from deck translations and "
@@ -109,7 +107,6 @@ class LatticeCarrierRecord:
     deck_lattice: dict[str, Any]
     modular_lattice: dict[str, Any]
     hmmm: str
-    receipt_sha256: str
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -118,16 +115,7 @@ class LatticeCarrierRecord:
             "deck_lattice": self.deck_lattice,
             "modular_lattice": self.modular_lattice,
             "hmmm": self.hmmm,
-            "receipt_sha256": self.receipt_sha256,
         }
-
-    def canonical_bytes(self) -> bytes:
-        payload = self.as_dict()
-        payload.pop("receipt_sha256", None)
-        return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-
-    def receipt_bytes(self) -> bytes:
-        return json.dumps(self.as_dict(), sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
 def build_lattice_address(
@@ -191,16 +179,6 @@ def build_lattice_carrier(modulus: int = 157, multiplier: int = 1) -> LatticeCar
     deck = derive_lattice_from_deck_translations()
     modular = derive_lattice_from_modular_orbit(modulus, multiplier)
 
-    payload = {
-        "schema": SCHEMA,
-        "version": VERSION,
-        "deck_lattice": deck,
-        "modular_lattice": modular,
-        "hmmm": _HMMM,
-    }
-    receipt = sha256(
-        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
 
     return LatticeCarrierRecord(
         schema=SCHEMA,
@@ -208,33 +186,7 @@ def build_lattice_carrier(modulus: int = 157, multiplier: int = 1) -> LatticeCar
         deck_lattice=deck,
         modular_lattice=modular,
         hmmm=_HMMM,
-        receipt_sha256=receipt,
     )
-
-
-def replay_lattice_carrier(data: bytes) -> LatticeCarrierRecord:
-    """Rebuild the lattice derivation record and verify it byte-for-byte."""
-
-    if not isinstance(data, bytes):
-        raise LatticeCarrierError("receipt must be bytes")
-    try:
-        obj = json.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise LatticeCarrierError("receipt is not valid canonical JSON") from exc
-    if not isinstance(obj, dict):
-        raise LatticeCarrierError("receipt root must be an object")
-    if obj.get("schema") != SCHEMA or obj.get("version") != VERSION:
-        raise LatticeCarrierError("receipt schema or version mismatch")
-
-    record = build_lattice_carrier(
-        modulus=obj["modular_lattice"]["modulus"],
-        multiplier=obj["modular_lattice"]["multiplier"],
-    )
-    if record.receipt_sha256 != obj.get("receipt_sha256"):
-        raise LatticeCarrierError("receipt digest does not match replayed lattice")
-    if record.receipt_bytes() != data:
-        raise LatticeCarrierError("receipt does not replay byte-identically")
-    return record
 
 
 __all__ = [
@@ -247,5 +199,4 @@ __all__ = [
     "derive_lattice_from_deck_translations",
     "derive_lattice_from_modular_orbit",
     "build_lattice_carrier",
-    "replay_lattice_carrier",
 ]

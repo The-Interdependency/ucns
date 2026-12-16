@@ -4,8 +4,8 @@
 #   module_kind: candidate
 #   summary: exact visible-circle displacement candidate composing Public Gonol positions, modular orbit geometry, circle-wave covering witnesses, and the native framed Mobius root loop
 #   owner: Erin Spencer
-#   public_surface: SCHEMA, VERSION, VisibleDisplacementError, VisibleDisplacementRecord, build_visible_displacement, replay_visible_displacement
-#   internal_surface: canonical residue validation, ordered turn concatenation, receipt serialization
+#   public_surface: SCHEMA, VERSION, VisibleDisplacementError, VisibleDisplacementRecord, build_visible_displacement
+#   internal_surface: canonical residue validation, ordered turn concatenation, native coordinates
 #   auth_boundary: none
 #   storage_boundary: immutable exact records only
 #   network_boundary: none
@@ -28,7 +28,7 @@
 #
 # id: visible_displacement_zero_channels_are_structural_null
 #   given: all three residue channels are zero
-#   then: the total displacement is exactly zero turns with the positive native Mobius frame and a deterministic receipt
+#   then: the total displacement is exactly zero turns with the positive native Mobius frame
 #   class: correctness
 #   since: 2026-09-15
 #
@@ -52,20 +52,8 @@
 #   since: 2026-09-15
 #
 # id: visible_displacement_fails_closed_on_invalid_input
-#   given: non-integer residue channels or a malformed receipt
-#   then: construction or replay raises VisibleDisplacementError rather than inventing a correspondence
-#   class: safety
-#   since: 2026-09-15
-#
-# id: visible_displacement_replay_is_byte_identical
-#   given: a canonical receipt produced by the builder
-#   then: replaying the receipt bytes rebuilds the identical record byte-for-byte
-#   class: correctness
-#   since: 2026-09-15
-#
-# id: visible_displacement_replay_detects_tamper
-#   given: a canonical receipt with any byte altered
-#   then: replay raises VisibleDisplacementError
+#   given: non-integer residue channels
+#   then: construction raises VisibleDisplacementError rather than inventing a correspondence
 #   class: safety
 #   since: 2026-09-15
 #
@@ -108,8 +96,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from fractions import Fraction
-import json
-from hashlib import sha256
 from typing import Any
 
 from .direct_mobius import (
@@ -126,7 +112,7 @@ from .modular_orbit import build_modular_orbit_geometry
 from .public_gonol import PUBLIC_GONOL_157
 
 SCHEMA = "ucns.visible-displacement-candidate"
-VERSION = "0.1.0"
+VERSION = "0.3.0"
 
 _MODULUS = len(PUBLIC_GONOL_157)
 _ALL_POSITIONS = tuple(range(_MODULUS))
@@ -154,7 +140,7 @@ def _coerce_covering_degree(covering_degree: int | None) -> int | None:
 
 @dataclass(frozen=True)
 class VisibleDisplacementRecord:
-    """One exact candidate displacement with receipt and replay fields."""
+    """One exact candidate displacement with exact native state."""
 
     schema: str
     version: str
@@ -168,7 +154,6 @@ class VisibleDisplacementRecord:
     mobius: NativeMobiusState
     covering_degree: int | None
     covering_multiplier: int | None
-    receipt_sha256: str
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -189,16 +174,7 @@ class VisibleDisplacementRecord:
             },
             "covering_degree": self.covering_degree,
             "covering_multiplier": self.covering_multiplier,
-            "receipt_sha256": self.receipt_sha256,
         }
-
-    def canonical_bytes(self) -> bytes:
-        payload = self.as_dict()
-        payload.pop("receipt_sha256", None)
-        return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-
-    def receipt_bytes(self) -> bytes:
-        return json.dumps(self.as_dict(), sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
 def _build_covering_witness(covering_degree: int) -> tuple[int, None]:
@@ -262,32 +238,6 @@ def build_visible_displacement(
     else:
         _, covering_multiplier = _build_covering_witness(resolved_covering)
 
-    receipt = sha256()
-    receipt.update(
-        json.dumps(
-            {
-                "schema": SCHEMA,
-                "version": VERSION,
-                "ordinal": ordinal_residue,
-                "semantic": semantic_residue,
-                "context": context_residue,
-                "turns": {
-                    "ordinal": f"{ordinal_turn.numerator}/{ordinal_turn.denominator}",
-                    "semantic": f"{semantic_turn.numerator}/{semantic_turn.denominator}",
-                    "context": f"{context_turn.numerator}/{context_turn.denominator}",
-                    "total": f"{total_turn.numerator}/{total_turn.denominator}",
-                },
-                "mobius": {
-                    "phase_turns": f"{mobius.phase_turns.numerator}/{mobius.phase_turns.denominator}",
-                    "frame": mobius.frame.value,
-                },
-                "covering_degree": resolved_covering,
-                "covering_multiplier": covering_multiplier,
-            },
-            sort_keys=True,
-            separators=(",", ":"),
-        ).encode("utf-8")
-    )
 
     return VisibleDisplacementRecord(
         schema=SCHEMA,
@@ -302,38 +252,7 @@ def build_visible_displacement(
         mobius=mobius,
         covering_degree=resolved_covering,
         covering_multiplier=covering_multiplier,
-        receipt_sha256=receipt.hexdigest(),
     )
-
-
-def replay_visible_displacement(data: bytes) -> VisibleDisplacementRecord:
-    """Rebuild a displacement from its canonical receipt bytes and verify it byte-for-byte."""
-
-    if not isinstance(data, bytes):
-        raise VisibleDisplacementError("receipt must be bytes")
-    try:
-        obj = json.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise VisibleDisplacementError("receipt is not valid canonical JSON") from exc
-
-    if not isinstance(obj, dict):
-        raise VisibleDisplacementError("receipt root must be an object")
-    if obj.get("schema") != SCHEMA:
-        raise VisibleDisplacementError(f"receipt schema must be {SCHEMA}")
-    if obj.get("version") != VERSION:
-        raise VisibleDisplacementError(f"receipt version must be {VERSION}")
-
-    record = build_visible_displacement(
-        obj["ordinal"],
-        obj["semantic"],
-        obj["context"],
-        covering_degree=obj.get("covering_degree"),
-    )
-    if record.receipt_sha256 != obj.get("receipt_sha256"):
-        raise VisibleDisplacementError("receipt digest does not match replayed construction")
-    if record.receipt_bytes() != data:
-        raise VisibleDisplacementError("receipt does not replay byte-identically")
-    return record
 
 
 __all__ = [
@@ -342,5 +261,4 @@ __all__ = [
     "VisibleDisplacementError",
     "VisibleDisplacementRecord",
     "build_visible_displacement",
-    "replay_visible_displacement",
 ]

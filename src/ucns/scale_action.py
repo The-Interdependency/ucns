@@ -2,10 +2,10 @@
 # id: ucns_multiplicative_scale_action_candidate
 #   module_name: scale_action
 #   module_kind: experiment
-#   summary: exact domain-agnostic multiplicative scale action with composition, inversion, monomial-invariant detection, and replayable application receipts
+#   summary: exact domain-agnostic multiplicative scale action with composition, inversion, monomial-invariant detection, and exact target verification
 #   owner: Erin Spencer
-#   public_surface: SCHEMA, VERSION, ScaleActionError, MultiplicativeScaleAction, ScaleActionRecord, build_scale_action, build_scale_action_record, monomial_value, replay_scale_action_record
-#   internal_surface: exact positive-rational coercion, integer exponentiation, canonical receipt serialization
+#   public_surface: SCHEMA, VERSION, ScaleActionError, MultiplicativeScaleAction, ScaleActionRecord, build_scale_action, build_scale_action_record, monomial_value
+#   internal_surface: exact positive-rational coercion, integer exponentiation, direct geometric output
 #   auth_boundary: none
 #   storage_boundary: immutable records only
 #   network_boundary: none
@@ -39,15 +39,9 @@
 #   since: 2026-09-23
 #
 # id: scale_action_core_is_domain_agnostic
-#   given: a scale action or application receipt
-#   then: the UCNS core stores only ordered integer weights, exact scale factors, exact coordinates, standing, and provenance receipt data; domain names and interpretations are external
+#   given: a scale action or its application
+#   then: the UCNS core stores only ordered integer weights, exact scale factors, exact coordinates, standing; domain names and interpretations are external
 #   class: doctrine
-#   since: 2026-09-23
-#
-# id: scale_action_receipts_replay_exactly
-#   given: a canonical application receipt
-#   then: replay reconstructs the same action and target byte-identically while malformed or tampered receipts fail closed
-#   class: safety
 #   since: 2026-09-23
 #
 # id: scale_action_inputs_fail_closed
@@ -88,12 +82,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from fractions import Fraction
-from hashlib import sha256
-import json
 from typing import Iterable
 
 SCHEMA = "ucns.multiplicative-scale-action-candidate"
-VERSION = "0.1.0"
+VERSION = "0.3.0"
 _STANDING = "candidate"
 
 
@@ -295,13 +287,6 @@ def build_scale_action(
     )
 
 
-def _canonical_json(value: object) -> bytes:
-    try:
-        return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
-    except (TypeError, ValueError, OverflowError, RecursionError) as exc:
-        raise ScaleActionError("value exceeds canonical JSON encoding limits") from exc
-
-
 def _record_payload(
     action: MultiplicativeScaleAction,
     source: tuple[Fraction, ...],
@@ -324,7 +309,6 @@ class ScaleActionRecord:
     action: MultiplicativeScaleAction
     source: tuple[Fraction, ...]
     target: tuple[Fraction, ...]
-    receipt_sha256: str
 
     def __post_init__(self) -> None:
         if not isinstance(self.action, MultiplicativeScaleAction):
@@ -337,19 +321,10 @@ class ScaleActionRecord:
             raise ScaleActionError("record coordinates must be canonical Fractions")
         if self.action.apply(self.source) != self.target:
             raise ScaleActionError("record target does not equal exact action on source")
-        expected = sha256(
-            _canonical_json(_record_payload(self.action, self.source, self.target))
-        ).hexdigest()
-        if self.receipt_sha256 != expected:
-            raise ScaleActionError("record receipt digest does not match its exact payload")
 
     def as_dict(self) -> dict[str, object]:
         payload = _record_payload(self.action, self.source, self.target)
-        payload["receipt_sha256"] = self.receipt_sha256
         return payload
-
-    def receipt_bytes(self) -> bytes:
-        return _canonical_json(self.as_dict())
 
 
 def build_scale_action_record(
@@ -357,74 +332,16 @@ def build_scale_action_record(
     factor: int | Fraction,
     source: Iterable[int | Fraction],
 ) -> ScaleActionRecord:
-    """Apply one exact action and bind the result into a replayable receipt."""
+    """Apply one exact action and verify the target coordinates."""
 
     action = build_scale_action(weights, factor)
     resolved_source = _coerce_state(source, action.arity)
     target = action.apply(resolved_source)
-    payload = _record_payload(action, resolved_source, target)
-    receipt = sha256(
-        _canonical_json(payload)
-    ).hexdigest()
     return ScaleActionRecord(
         action=action,
         source=resolved_source,
         target=target,
-        receipt_sha256=receipt,
     )
-
-
-def replay_scale_action_record(data: bytes) -> ScaleActionRecord:
-    """Reconstruct an application receipt and require byte-identical replay."""
-
-    if not isinstance(data, bytes):
-        raise ScaleActionError("receipt must be bytes")
-    try:
-        obj = json.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError, RecursionError) as exc:
-        raise ScaleActionError("receipt is not valid canonical JSON") from exc
-    if not isinstance(obj, dict):
-        raise ScaleActionError("receipt root must be an object")
-    expected_keys = {
-        "schema",
-        "version",
-        "standing",
-        "action",
-        "source",
-        "target",
-        "receipt_sha256",
-    }
-    if set(obj) != expected_keys:
-        raise ScaleActionError("receipt fields do not match the scale-action schema")
-    if obj["schema"] != SCHEMA or obj["version"] != VERSION or obj["standing"] != _STANDING:
-        raise ScaleActionError("receipt schema, version, or standing mismatch")
-    action_obj = obj["action"]
-    if not isinstance(action_obj, dict) or set(action_obj) != {"weights", "factor"}:
-        raise ScaleActionError("receipt action is malformed")
-    weights = action_obj["weights"]
-    if not isinstance(weights, list):
-        raise ScaleActionError("receipt weights must be a list")
-    factor = _fraction_from_text("action.factor", action_obj["factor"])
-    source_obj = obj["source"]
-    target_obj = obj["target"]
-    if not isinstance(source_obj, list) or not isinstance(target_obj, list):
-        raise ScaleActionError("receipt source and target must be lists")
-    source = tuple(
-        _fraction_from_text(f"source[{index}]", value)
-        for index, value in enumerate(source_obj)
-    )
-    target = tuple(
-        _fraction_from_text(f"target[{index}]", value)
-        for index, value in enumerate(target_obj)
-    )
-    rebuilt = build_scale_action_record(weights, factor, source)
-    if rebuilt.target != target:
-        raise ScaleActionError("receipt target does not match replayed target")
-    if rebuilt.receipt_sha256 != obj["receipt_sha256"]:
-        raise ScaleActionError("receipt digest does not match replayed application")
-    if rebuilt.receipt_bytes() != data:
-        raise ScaleActionError("receipt does not replay byte-identically")
-    return rebuilt
 
 
 __all__ = [
@@ -436,5 +353,4 @@ __all__ = [
     "build_scale_action",
     "build_scale_action_record",
     "monomial_value",
-    "replay_scale_action_record",
 ]

@@ -4,8 +4,8 @@
 #   module_kind: candidate
 #   summary: enumerates the declared displacement-law candidates and records a composite candidate displacement that carries every candidate sub-result for comparison and falsification
 #   owner: Erin Spencer
-#   public_surface: SCHEMA, VERSION, DISPLACEMENT_LAW_CANDIDATES, DisplacementLawError, DisplacementRecord, build_displacement, replay_displacement
-#   internal_surface: candidate registry, composite construction from established candidates, canonical receipt serialization
+#   public_surface: SCHEMA, VERSION, DISPLACEMENT_LAW_CANDIDATES, DisplacementLawError, DisplacementRecord, build_displacement
+#   internal_surface: candidate registry, composite construction from established candidates, direct geometric output
 #   auth_boundary: none
 #   storage_boundary: immutable records only
 #   network_boundary: none
@@ -51,8 +51,8 @@
 #   since: 2026-09-15
 #
 # id: displacement_law_fails_closed
-#   given: non-integer channels or a malformed receipt
-#   then: construction or replay raises DisplacementLawError rather than inventing a law
+#   given: non-integer channels
+#   then: construction raises DisplacementLawError rather than inventing a law
 #   class: safety
 #   since: 2026-09-15
 # === END CONTRACTS ===
@@ -67,7 +67,7 @@ Current candidates:
   angle, semantic carries radius via the canonical radial map, context
   carries layer as deck translations.
 * ``composite-displacement`` (this module) — records both angle candidates
-  plus radius and layer in one receipt so falsification can compare them.
+  plus radius and layer in one frame so falsification can compare them.
 
 None is ratified; execution alone never selects one.
 """
@@ -76,8 +76,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from fractions import Fraction
-from hashlib import sha256
-import json
 from typing import Any
 
 from .placement_frame import (
@@ -91,7 +89,7 @@ from .visible_displacement import (
 )
 
 SCHEMA = "ucns.displacement-law-candidate"
-VERSION = "0.1.0"
+VERSION = "0.3.0"
 
 DISPLACEMENT_LAW_CANDIDATES: dict[str, dict[str, str]] = {
     "ordered-concatenation": {
@@ -114,7 +112,7 @@ DISPLACEMENT_LAW_CANDIDATES: dict[str, dict[str, str]] = {
         "schema": SCHEMA,
         "summary": (
             "records both angle candidates plus radius and layer in one "
-            "receipt so falsification can compare them"
+            "frame so falsification can compare them"
         ),
         "standing": "candidate",
     },
@@ -141,7 +139,6 @@ class DisplacementRecord:
     placement_frame: PlacementFrameRecord
     candidates: dict[str, dict[str, str]]
     hmmm: str
-    receipt_sha256: str
 
     def as_dict(self) -> dict[str, Any]:
         concatenation = self.ordered_concatenation.as_dict()
@@ -162,7 +159,6 @@ class DisplacementRecord:
                 "mobius": concatenation["mobius"],
                 "covering_degree": concatenation["covering_degree"],
                 "covering_multiplier": concatenation["covering_multiplier"],
-                "receipt_sha256": concatenation["receipt_sha256"],
             },
             "placement_frame": {
                 "schema": frame["schema"],
@@ -172,20 +168,10 @@ class DisplacementRecord:
                 "radius": frame["radius"],
                 "layer": frame["layer"],
                 "lifted_angle": frame["lifted_angle"],
-                "receipt_sha256": frame["receipt_sha256"],
             },
             "candidates": self.candidates,
             "hmmm": self.hmmm,
-            "receipt_sha256": self.receipt_sha256,
         }
-
-    def canonical_bytes(self) -> bytes:
-        payload = self.as_dict()
-        payload.pop("receipt_sha256", None)
-        return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-
-    def receipt_bytes(self) -> bytes:
-        return json.dumps(self.as_dict(), sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
 def _coerce_channel(name: str, value: int) -> int:
@@ -218,54 +204,6 @@ def build_displacement(
         raise DisplacementLawError(str(exc)) from exc
     frame = build_placement_frame(ordinal_residue, semantic_residue, context_residue)
 
-    payload = {
-        "schema": SCHEMA,
-        "version": VERSION,
-        "ordinal": ordinal_residue,
-        "semantic": semantic_residue,
-        "context": context_residue,
-        "ordered_concatenation": {
-            "schema": concatenation.schema,
-            "version": concatenation.version,
-            "ordinal": concatenation.ordinal,
-            "semantic": concatenation.semantic,
-            "context": concatenation.context,
-            "total_turn": (
-                f"{concatenation.total_turn.numerator}/{concatenation.total_turn.denominator}"
-            ),
-            "mobius": {
-                "phase_turns": (
-                    f"{concatenation.mobius.phase_turns.numerator}/"
-                    f"{concatenation.mobius.phase_turns.denominator}"
-                ),
-                "frame": concatenation.mobius.frame.value,
-            },
-            "covering_degree": concatenation.covering_degree,
-            "covering_multiplier": concatenation.covering_multiplier,
-            "receipt_sha256": concatenation.receipt_sha256,
-        },
-        "placement_frame": {
-            "schema": frame.schema,
-            "version": frame.version,
-            "angle_turn": f"{frame.angle_turn.numerator}/{frame.angle_turn.denominator}",
-            "mobius": {
-                "phase_turns": (
-                    f"{frame.mobius.phase_turns.numerator}/"
-                    f"{frame.mobius.phase_turns.denominator}"
-                ),
-                "frame": frame.mobius.frame.value,
-            },
-            "radius": repr(frame.radius),
-            "layer": frame.layer,
-            "lifted_angle": repr(frame.lifted_angle),
-            "receipt_sha256": frame.receipt_sha256,
-        },
-        "candidates": DISPLACEMENT_LAW_CANDIDATES,
-        "hmmm": _HMMM,
-    }
-    receipt = sha256(
-        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
 
     return DisplacementRecord(
         schema=SCHEMA,
@@ -277,35 +215,7 @@ def build_displacement(
         placement_frame=frame,
         candidates=DISPLACEMENT_LAW_CANDIDATES,
         hmmm=_HMMM,
-        receipt_sha256=receipt,
     )
-
-
-def replay_displacement(data: bytes) -> DisplacementRecord:
-    """Rebuild the composite displacement and verify it byte-for-byte."""
-
-    if not isinstance(data, bytes):
-        raise DisplacementLawError("receipt must be bytes")
-    try:
-        obj = json.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise DisplacementLawError("receipt is not valid canonical JSON") from exc
-    if not isinstance(obj, dict):
-        raise DisplacementLawError("receipt root must be an object")
-    if obj.get("schema") != SCHEMA or obj.get("version") != VERSION:
-        raise DisplacementLawError("receipt schema or version mismatch")
-
-    record = build_displacement(
-        ordinal=obj["ordinal"],
-        semantic=obj["semantic"],
-        context=obj["context"],
-        covering_degree=obj.get("ordered_concatenation", {}).get("covering_degree"),
-    )
-    if record.receipt_sha256 != obj.get("receipt_sha256"):
-        raise DisplacementLawError("receipt digest does not match replayed displacement")
-    if record.receipt_bytes() != data:
-        raise DisplacementLawError("receipt does not replay byte-identically")
-    return record
 
 
 __all__ = [
@@ -315,5 +225,4 @@ __all__ = [
     "DisplacementLawError",
     "DisplacementRecord",
     "build_displacement",
-    "replay_displacement",
 ]

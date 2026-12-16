@@ -5,7 +5,7 @@
 #   summary: two preregistered candidates for the continuum lift-selection law - the provenance-interval lift and the canonical-witness lift
 #   owner: Erin Spencer
 #   public_surface: SCHEMA, VERSION, LiftSelectionError, build_provenance_interval_lift, build_canonical_witness_lift, run_lift_selection_controls
-#   internal_surface: exact congruence arithmetic, covering-witness trace validity, deterministic receipts
+#   internal_surface: exact congruence arithmetic, covering-witness trace validity, deterministic outputs
 #   auth_boundary: none
 #   storage_boundary: immutable records only
 #   network_boundary: none
@@ -16,7 +16,7 @@
 #   rollback: remove this module, facade exports, tests, and candidate documentation
 #   requires: ucns_visible_displacement_candidate, ucns_modular_orbit_geometry
 #   since: 2026-09-21
-#   unresolved: no lift-selection law is selected until the preregistered controls pass and a scoped selection receipt exists
+#   unresolved: no lift-selection law is selected until the preregistered controls pass and a scoped selection decision exists
 # === END MODULE_BUILD ===
 
 # === CONTRACTS ===
@@ -44,11 +44,6 @@
 #   class: doctrine
 #   since: 2026-09-23
 #
-# id: lift_selection_candidates_are_replayable
-#   given: a candidate lift
-#   then: the canonical receipt replays byte-identically and tampering fails closed
-#   class: safety
-#   since: 2026-09-21
 # === END CONTRACTS ===
 
 """Candidate lift-selection laws for the continuum covering lift.
@@ -68,8 +63,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from fractions import Fraction
-from hashlib import sha256
-import json
 from typing import Any
 
 from .modular_orbit import build_modular_orbit_geometry
@@ -77,7 +70,7 @@ from .gonal_boundary_trace import build_circle_wave_mode_trace
 from .visible_displacement import VisibleDisplacementError, build_visible_displacement
 
 SCHEMA = "ucns.lift-selection-candidate"
-VERSION = "0.1.0"
+VERSION = "0.3.0"
 _MODULUS = 157
 _ALL_POSITIONS = tuple(range(_MODULUS))
 
@@ -116,12 +109,6 @@ def _trace_valid(lift: int, residue: int) -> bool:
     return lift % _MODULUS == residue
 
 
-def _receipt(payload: dict[str, Any]) -> str:
-    return sha256(
-        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
-
-
 def build_provenance_interval_lift(source_ordinal: int, multiplier: int) -> dict[str, Any]:
     """Select the lift of ``multiplier`` inside the source ordinal's deck."""
 
@@ -144,7 +131,6 @@ def build_provenance_interval_lift(source_ordinal: int, multiplier: int) -> dict
         "deck": deck,
         "lift": lift,
     }
-    payload["receipt_sha256"] = _receipt(payload)
     return payload
 
 
@@ -163,7 +149,6 @@ def build_canonical_witness_lift(multiplier: int) -> dict[str, Any]:
         "residue": residue,
         "lift": lift,
     }
-    payload["receipt_sha256"] = _receipt(payload)
     return payload
 
 
@@ -197,7 +182,7 @@ def run_lift_selection_controls() -> dict[str, Any]:
         first = builder(300, 5) if name == "provenance-interval" else builder(5)
         second = builder(300, 5) if name == "provenance-interval" else builder(5)
         cases["determinism"] = {
-            "ok": first["receipt_sha256"] == second["receipt_sha256"]
+            "ok": first == second
         }
 
         # deck-translation equivariance for the provenance candidate only
@@ -232,10 +217,9 @@ def run_lift_selection_controls() -> dict[str, Any]:
         "selected": [],
         "hmmm": (
             "surviving controls do not select a lift-selection law; a scoped "
-            "selection receipt would require additional preregistered evidence"
+            "selection decision would require additional preregistered evidence"
         ),
     }
-    payload["receipt_sha256"] = _receipt(payload)
     return payload
 
 
@@ -257,7 +241,6 @@ def run_lift_selection_gate() -> dict[str, Any]:
     payload = {
         "schema": SCHEMA,
         "version": VERSION,
-        "controls_receipt": controls["receipt_sha256"],
         "decision": {
             "provenance-interval": {
                 "selected": True,
@@ -277,30 +260,7 @@ def run_lift_selection_gate() -> dict[str, Any]:
             "surface"
         ),
     }
-    payload["receipt_sha256"] = _receipt(payload)
     return payload
-
-
-def replay_lift_selection_gate(data: bytes) -> dict[str, Any]:
-    """Recompute the selection receipt and verify byte-identically."""
-
-    if not isinstance(data, bytes):
-        raise LiftSelectionError("receipt must be bytes")
-    try:
-        obj = json.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise LiftSelectionError("receipt is not valid canonical JSON") from exc
-    if obj.get("schema") != SCHEMA or obj.get("version") != VERSION:
-        raise LiftSelectionError("receipt schema or version mismatch")
-    rebuilt = run_lift_selection_gate()
-    if rebuilt["receipt_sha256"] != obj.get("receipt_sha256"):
-        raise LiftSelectionError("receipt digest does not match recomputation")
-    rebuilt_bytes = json.dumps(
-        rebuilt, sort_keys=True, separators=(",", ":")
-    ).encode("utf-8")
-    if rebuilt_bytes != data:
-        raise LiftSelectionError("receipt does not replay byte-identically")
-    return rebuilt
 
 
 __all__ = [
@@ -311,5 +271,4 @@ __all__ = [
     "build_canonical_witness_lift",
     "run_lift_selection_controls",
     "run_lift_selection_gate",
-    "replay_lift_selection_gate",
 ]
