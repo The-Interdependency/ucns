@@ -112,3 +112,30 @@ requires resolving that operational field first; its refusal is not waived.
 **hmmm:** Selection of the closed-construction bearing functional; complete
 geometric equivalence of different exact expressions; native Möbius lift and
 sheet-state transport; domain-specific admission and closure outside this API.
+
+## Recovering the normalized interior
+
+An extra unary closure of s before attaching t leaves the exit-heading
+projection unchanged. The direction, placement and additive path miss that
+cut. For Unicode stacks the full history now also constructs the [origin
+line candidate](origin-lines.md) from exact turns, dyadic closures and
+rigid attachments. The normalized products retain each occurrence even
+when a whole participates twice. No source, participant names or archive
+are needed at the inverse boundary.
+
+```python
+from ucns.attachment_stack import Closed, Scalar, stack
+from ucns.origin_lines import observe, read_products, show
+word = stack(participants=(Scalar("s"),))
+obj = stack(participants=(Closed(word, "exit-heading-v1"), Scalar("t")))
+products = read_products(obj.record()["origins"])
+print(show(observe(products)))  # ((s)t)
+```
+
+Use `obj.projection` for inexpensive placement alone. Materializing
+`obj.history` or `obj.record()` takes at least quadratic space in the number
+of occurrences. Registry or projection-only operands yield absent origins.
+The normalized products recover child-local unit geometry. They do not
+identify arbitrary frame scale factors or the chosen placement policy.
+`radial_products` measures all terminal displacements from the first
+participant in the common frame. Its matrix alone loses the interiors.

@@ -1,4 +1,4 @@
-# ratios: loc_comments=367:71 imports_exports=6:26 calls_definitions=171:29
+# ratios: loc_comments=395:81 imports_exports=6:29 calls_definitions=184:33
 """Experimental recursive origin lines in exact rational Gram coordinates.
 
 A geometry consists solely of (UᵀU, UᵀV, VᵀV). Each direction travels with
@@ -14,7 +14,7 @@ See docs/origin-lines.md for the finite construction family and inverse.
 #   module_kind: geometry
 #   summary: reversible dyadic and hinged attachment of marked origin lines
 #   owner: Erin Spencer
-#   public_surface: EMPTY, line, glyph, sequence, through_space, close, hinge, grow, permute, split, observe, show, exit_turn, face, plane, circuit, section, ribbon, projection
+#   public_surface: EMPTY, line, glyph, sequence, through_space, close, hinge, grow, products_record, read_products, radial_products, permute, split, observe, show, exit_turn, face, plane, circuit, section, ribbon, projection
 #   internal_surface: exact Gram arithmetic, order, common dual and supported translation
 #   auth_boundary: none
 #   storage_boundary: in-memory products only
@@ -30,6 +30,9 @@ See docs/origin-lines.md for the finite construction family and inverse.
 # id: origin_line_recursive_attachment
 #   given: exact paired products of a finite marked-line construction with dyadic or hinged attachments
 #   then: its skew and shared products recover local turns, feet, order, attachment and nesting under simultaneous permutation
+# id: origin_line_radial_products
+#   given: a dyadic closure with at least two participants
+#   then: the common-frame displacement products use geometrically recovered order under simultaneous permutation
 # === END CONTRACTS ===
 from fractions import Fraction as F
 from math import cos, isqrt, pi, sin, sqrt, tau
@@ -48,6 +51,9 @@ __all__ = (
     "hinge",
     "line",
     "observe",
+    "products_record",
+    "read_products",
+    "radial_products",
     "permute",
     "plane",
     "projection",
@@ -307,6 +313,46 @@ def split(G):
     return "hinge" if rigid else "stack", tuple(children), R, T
 
 
+def products_record(G):
+    """JSON-compatible exact Gram blocks, without occurrence or frame labels."""
+    check_shape(G)
+    return [[[[x.numerator, x.denominator] for x in row] for row in A] for A in G]
+
+
+def read_products(data):
+    """Read exact rational products. Use observe for recursive admissibility."""
+    def rational(pair):
+        require(isinstance(pair, list) and len(pair) == 2 and
+                all(type(x) is int for x in pair) and pair[1] > 0, "invalid rational")
+        return F(*pair)
+
+    try:
+        G = tuple(tuple(tuple(rational(x) for x in row) for row in A) for A in data)
+    except TypeError as error:
+        raise ValueError("malformed products") from error
+    check_shape(G)
+    return G
+
+
+def radial_products(G):
+    """Gram of simultaneous displacements from the first child's terminal mark.
+
+    Resolve all child supports by the geometric cut. Use contextual marks in
+    the common frame, never differences between unrelated local coordinates.
+    This projection alone cannot recover the interiors.
+    """
+    kind, parts, _, _ = split(G)
+    require(kind == "stack" and len(parts) >= 2, "a center and participants required")
+    C = permute(G, orient(G[1]))[2]
+    ends, stop = [], -1
+    for part in parts:
+        stop += len(part[0])
+        ends.append(stop)
+    a, *tips = ends
+    return tuple(tuple(C[i][j] - C[i][a] - C[a][j] + C[a][a]
+                       for j in tips) for i in tips)
+
+
 def observe(G):
     """Recover unlabelled geometry first. The returned notation is never an input."""
     # Iterative traversal also handles deep towers of one-member closures.
@@ -504,4 +550,4 @@ if __name__ == "__main__":
     print("Recovered", show(observe(geometry)))
     if order:
         print("Visible turn and face", face(exit_turn(geometry)))
-# ratios: loc_comments=367:71 imports_exports=6:26 calls_definitions=171:29
+# ratios: loc_comments=395:81 imports_exports=6:29 calls_definitions=184:33
