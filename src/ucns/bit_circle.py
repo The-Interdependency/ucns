@@ -41,11 +41,11 @@ GPT generated; context, prompt Erin Spencer.
 
 Usage::
 
-    circle = BitCircle('a' * 64, (1, 0, 0, 0, 0, 0, 0, 1))
+    circle = BitCircle(Point(), (1, 0, 0, 0, 0, 0, 0, 1))
     recovered = read_bit_circle(circle.marks, width=8)
     assert recovered == circle.bits
 
-The origin SHA-256 identifies the caller's ordered carrier, not an inferred
+The exact point centers the finite carrier without assigning semantic
 meaning. equal-v1 uses k/N turns; binary-v1 uses 1/2^(k+1) turns, in descending
 binary significance. These are separate named candidates. Byte/text meaning
 belongs to the caller.
@@ -58,6 +58,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from fractions import Fraction
 
+from .attachment_stack import Point
 from .axis_circle import AxisCirclePosition, build_axis_circle_position
 
 
@@ -91,7 +92,7 @@ class BitCircle:
     Changing the owner origin or width changes the address identities.
     """
 
-    origin_sha256: str
+    origin: Point
     bits: tuple[int, ...]
     space: Fraction = Fraction(0)
     orientation: int = 1
@@ -109,7 +110,7 @@ class BitCircle:
         ordinals = range(width) if self.placement == 'equal-v1' else (
             1 << (width - i - 1) for i in range(width))
         positions = tuple(build_axis_circle_position(
-            origin_sha256=self.origin_sha256,
+            origin=self.origin,
             axis_count=count, axis_ordinal=i,
         ) for i in ordinals)
         object.__setattr__(self, 'space', space)
