@@ -13,8 +13,8 @@
 #   user_data_boundary: caller text and provenance remain in returned objects
 #   admin_only: false
 #   tests: tests/test_unicode_recursive.py, tests/test_unicode_addition.py
-#   rollout: recursive addition by default; explicit placement and v2 primitive receipts retain their identities
-#   rollback: select the pinned prior producer; never reinterpret stored receipts
+#   rollout: recursive addition by default; explicit placement and v3 scalar bearings
+#   rollback: select the pinned prior producer; rebuild from source
 #   requires: unicode_gonol_geometry, ucns_attachment_stack
 #   unresolved: physical sheet lift and general scale-transition laws beyond the declared addition
 # === END MODULE_BUILD ===
@@ -39,7 +39,7 @@
 #   then: complete operands, order, multiplicity and provenance remain addressable and the completed result participates again
 # id: unicode_recursive_source_identity
 #   given: ordered participants, relation and source provenance
-#   then: receipts bind those inputs, all occurrences remain recoverable and distinct boundaries remain distinct
+#   then: all occurrences remain recoverable and distinct boundaries remain distinct
 # id: unicode_recursive_graph_replay
 #   given: a complete serialized Unicode object graph
 #   then: iterative replay preserves shared interiors and every occurrence and rejects altered, cyclic, missing, extra or noncanonical records
@@ -57,14 +57,16 @@ again. ``unicode_resultant(result)`` returns its exact native Point. A zero sum
 needs no angle. The ordered object graph remains distinct from that projection.
 
 Explicit ``bearings=...`` replays the existing declared rigid-placement contract.
-Its historical receipts remain unchanged. Bit width is not a placement radius.
+Bit width is not a placement radius.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from fractions import Fraction
 from .attachment_stack import Direction, Point, _add_points
-from .unicode_gonol import UnicodeGlyphGonol, UnicodeScalarFrame, UnicodeScalarPlacement, _digest
+from .unicode_gonol import UnicodeGlyphGonol, UnicodeScalarFrame, UnicodeScalarPlacement
+from .scalar_bearing import scalar_from_turn
+import json
 
 
 def _exact(value, *, positive=False):
@@ -119,7 +121,6 @@ class UnicodeSum:
     radius: Fraction = Fraction(1)
     rotations: tuple | None = None
     resultant: Point = field(init=False)
-    receipt: str = field(init=False)
 
     def __post_init__(self):
         _text(self.relation)
@@ -138,16 +139,9 @@ class UnicodeSum:
         object.__setattr__(self, 'radius', radius)
         object.__setattr__(self, 'rotations', rotations)
         object.__setattr__(self, 'resultant', point)
-        object.__setattr__(self, 'receipt', _digest(self.record(include_receipt=False)))
 
-    def record(self, *, include_receipt=True):
-        result = {'schema': 'ucns.unicode-sum.v1', 'operation': 'exact-planar-vector-addition',
-                  'participants': [p.receipt for p in self.participants],
-                  'relation': self.relation, 'source': self.source, 'radius': _pair(self.radius),
-                  'rotations': [_pair(t) for t in self.rotations], 'resultant': self.resultant.record()}
-        if include_receipt and hasattr(self, 'receipt'):
-            result['receipt'] = self.receipt
-        return result
+    def record(self):
+        return export_unicode_graph(self)
 
     def recover(self):
         return _recover(self)
@@ -195,7 +189,7 @@ class UnicodeObjectPlacement:
         return (point - self.origin).rotated(Direction(-self.rotation))
 
     def record(self):
-        return {'ordinal': self.ordinal, 'interior': self.interior.receipt,
+        return {'ordinal': self.ordinal, 'interior': export_unicode_graph(self.interior),
                 'radius': _pair(self.radius), 'turn': _pair(self.turn),
                 'rotation': _pair(self.rotation), 'origin': self.origin.record()}
 
@@ -210,7 +204,6 @@ class UnicodeClosedFrame:
     radius: Fraction = Fraction(1)
     rotations: tuple | None = None
     placements: tuple = field(init=False)
-    receipt: str = field(init=False)
 
     def __post_init__(self):
         _text(self.relation)
@@ -232,19 +225,9 @@ class UnicodeClosedFrame:
         object.__setattr__(self, 'bearings', tuple(p.turn for p in placements))
         object.__setattr__(self, 'rotations', tuple(p.rotation for p in placements))
         object.__setattr__(self, 'placements', placements)
-        object.__setattr__(self, 'receipt', _digest(self.record(include_receipt=False)))
 
-    def record(self, *, include_receipt=True):
-        result = {'schema': 'ucns.unicode-closed-frame.v1',
-                  'participants': [p.receipt for p in self.participants],
-                  'bearings': [_pair(t) for t in self.bearings],
-                  'rotations': [_pair(t) for t in self.rotations],
-                  'radius': _pair(self.radius), 'relation': self.relation,
-                  'source': self.source, 'placements': [p.record() for p in self.placements],
-                  'next_scale_bearing': 'hmmm'}
-        if include_receipt and hasattr(self, 'receipt'):
-            result['receipt'] = self.receipt
-        return result
+    def record(self):
+        return export_unicode_graph(self)
 
     def recover(self):
         """Expand occurrences, not the deduplicated storage graph."""
@@ -268,7 +251,7 @@ def _recover(root):
         elif type(obj) is UnicodeScalarFrame:
             chunks.append(obj.recover())
         else:
-            chunks.append(obj.character)
+            chunks.append(scalar_from_turn(obj.turn))
     return ''.join(chunks)
 
 
@@ -316,9 +299,16 @@ def validate_unicode(root):
                 raise ValueError('UNICODE_PLACEMENT_INTERIOR_MISMATCH')
             expected = UnicodeClosedFrame(obj.participants, obj.bearings, obj.relation,
                                           obj.source, obj.radius, obj.rotations)
-        if (_digest(obj.record()) != _digest(expected.record())
-                or obj.receipt != expected.receipt):
-            raise ValueError('UNICODE_OBJECT_RECEIPT_MISMATCH')
+        if type(obj) is UnicodeSum:
+            valid = obj.resultant == expected.resultant
+        elif type(obj) is UnicodeClosedFrame:
+            valid = all((a.ordinal, a.radius, a.turn, a.rotation) ==
+                        (b.ordinal, b.radius, b.turn, b.rotation)
+                        for a, b in zip(obj.placements, expected.placements))
+        else:
+            valid = obj == expected
+        if not valid:
+            raise ValueError('UNICODE_GEOMETRY_MISMATCH')
     return root
 
 
@@ -346,16 +336,25 @@ def close_unicode(participants, *, bearings=None, relation, source, radius=1, ro
 
 
 def export_unicode_graph(root):
-    """Self-contained graph; shared storage retains every parent occurrence."""
+    """Transport local frames. Provenance and display spellings are excluded."""
     validate_unicode(root)
-    nodes, seen = [], set()
+    frames, offsets = [], {}
     for obj in _ordered_objects(root):
-        if obj.receipt not in seen:
-            nodes.append({'receipt': obj.receipt, 'object': obj.record(include_receipt=False)})
-            seen.add(obj.receipt)
-    body = {'schema': 'ucns.unicode-object-graph.v1', 'root': root.receipt,
-            'root_space': [0, 1], 'nodes': nodes}
-    return {**body, 'receipt': _digest(body)}
+        if type(obj) is UnicodeGlyphGonol:
+            frame = {'turn': _pair(obj.turn)}
+        elif type(obj) is UnicodeScalarFrame:
+            frame = {'radius': _pair(obj.radius), 'turns': [_pair(p.turn) for p in obj.placements]}
+        else:
+            frame = {'radius': _pair(obj.radius),
+                     'rotations': [_pair(t) for t in obj.rotations],
+                     'interiors': [offsets[id(p)] for p in obj.participants]}
+            if type(obj) is UnicodeSum:
+                frame['resultant'] = obj.resultant.record()
+            else:
+                frame['bearings'] = [_pair(t) for t in obj.bearings]
+        offsets[id(obj)] = len(frames)
+        frames.append(frame)
+    return {'frames': frames}
 
 
 def _rational(value):
@@ -369,47 +368,46 @@ def _rational(value):
 
 
 def replay_unicode_graph(record):
-    """Data-only replay, including exact producer-built geometry and interiors."""
+    """Recover a Unicode construction from local angular and radial data."""
     try:
-        if (not isinstance(record, dict)
-                or set(record) != {'schema', 'root', 'root_space', 'nodes', 'receipt'}
-                or record['schema'] != 'ucns.unicode-object-graph.v1'
-                or _rational(record['root_space']) != 0
-                or not isinstance(record['nodes'], list)):
-            raise ValueError('GRAPH_SHAPE_MISMATCH')
-        nodes = {}
-        for row in record['nodes']:
-            if not isinstance(row, dict) or set(row) != {'receipt', 'object'}:
-                raise ValueError('NODE_SHAPE_MISMATCH')
-            data = row['object']
-            schema = data['schema']
-            if schema == 'ucns.unicode-gonol.v2':
-                obj = UnicodeGlyphGonol(data['character'])
-            elif schema == 'ucns.unicode-scalar-frame.v2':
-                obj = UnicodeScalarFrame(data['text'], _rational(data['radius']))
-            elif schema == 'ucns.unicode-closed-frame.v1':
-                if any(not isinstance(data[k], list) for k in ('participants', 'bearings', 'rotations')):
-                    raise ValueError('NODE_ARRAYS_REQUIRED')
-                obj = UnicodeClosedFrame(tuple(nodes[key] for key in data['participants']),
-                                          tuple(_rational(t) for t in data['bearings']),
-                                          data['relation'], data['source'], _rational(data['radius']),
-                                          tuple(_rational(t) for t in data['rotations']))
-            elif schema == 'ucns.unicode-sum.v1':
-                if any(not isinstance(data[k], list) for k in ('participants', 'rotations')):
-                    raise ValueError('NODE_ARRAYS_REQUIRED')
-                obj = UnicodeSum(tuple(nodes[key] for key in data['participants']), data['relation'],
-                                 data['source'], _rational(data['radius']),
-                                 tuple(_rational(t) for t in data['rotations']))
+        if (type(record) is not dict or set(record) != {'frames'}
+                or type(record['frames']) is not list or not record['frames']):
+            raise ValueError('NONEMPTY_GEOMETRY_REQUIRED')
+        built, used = [], set()
+        for data in record['frames']:
+            if type(data) is not dict:
+                raise ValueError('FRAME_REQUIRED')
+            if 'turn' in data:
+                obj = UnicodeGlyphGonol(scalar_from_turn(_rational(data['turn'])))
+                local = {'turn': _pair(obj.turn)}
+            elif 'turns' in data:
+                text = ''.join(scalar_from_turn(_rational(t)) for t in data['turns'])
+                obj = UnicodeScalarFrame(text, _rational(data['radius']))
+                local = {'radius': _pair(obj.radius), 'turns': [_pair(p.turn) for p in obj.placements]}
             else:
-                raise ValueError('UNKNOWN_UNICODE_OBJECT_SCHEMA')
-            if (obj.receipt != row['receipt'] or obj.receipt in nodes
-                    or _digest(obj.record(include_receipt=False)) != _digest(data)):
-                raise ValueError('NODE_RECEIPT_MISMATCH')
-            nodes[obj.receipt] = obj
-        root = nodes[record['root']]
-        if _digest(export_unicode_graph(root)) != _digest(record):
-            raise ValueError('GRAPH_REPLAY_MISMATCH')
-        return root
-    except (KeyError, TypeError, AttributeError, UnicodeError) as exc:
-        raise ValueError('INVALID_UNICODE_OBJECT_GRAPH') from exc
-# ratios: loc_comments=292:68 imports_exports=5:9 calls_definitions=173:32
+                interiors = data['interiors']
+                if type(interiors) is not list or not interiors:
+                    raise ValueError('NONEMPTY_INTERIORS_REQUIRED')
+                if any(type(i) is not int or not 0 <= i < len(built) for i in interiors):
+                    raise ValueError('INVALID_INTERIOR_OFFSET')
+                used.update(interiors)
+                children = tuple(built[i] for i in interiors)
+                rotations = tuple(map(_rational, data['rotations']))
+                radius = _rational(data['radius'])
+                if 'bearings' in data:
+                    obj = UnicodeClosedFrame(children, tuple(map(_rational, data['bearings'])),
+                                             'placement', 'geometry', radius, rotations)
+                    local = {'bearings': [_pair(t) for t in obj.bearings]}
+                else:
+                    obj = UnicodeSum(children, 'sum', 'geometry', radius, rotations)
+                    local = {'resultant': obj.resultant.record()}
+                local.update(radius=_pair(obj.radius), rotations=[_pair(t) for t in obj.rotations])
+                data = {k: v for k, v in data.items() if k != 'interiors'}
+            if json.dumps(local, sort_keys=True) != json.dumps(data, sort_keys=True, allow_nan=False):
+                raise ValueError('GEOMETRY_MISMATCH')
+            built.append(obj)
+        if len(used) != len(built) - 1:
+            raise ValueError('UNATTACHED_FRAME')
+        return built[-1]
+    except (KeyError, TypeError, AttributeError, ArithmeticError, RecursionError) as exc:
+        raise ValueError('INVALID_UNICODE_GEOMETRY') from exc

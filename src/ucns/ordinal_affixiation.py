@@ -48,8 +48,6 @@ is local. No implicit cross-frame translation, rotation, or Mobius lift is made.
 from __future__ import annotations
 from dataclasses import dataclass, field
 from fractions import Fraction
-from hashlib import sha256
-import json
 import math
 from types import MappingProxyType
 from typing import Mapping
@@ -75,11 +73,6 @@ def _positive(value: int | Fraction) -> Fraction:
     return Fraction(value)
 
 
-def _digest(value: object) -> str:
-    return sha256(json.dumps(value, ensure_ascii=False, sort_keys=True,
-                             separators=(',', ':'), allow_nan=False).encode()).hexdigest()
-
-
 @dataclass(frozen=True, slots=True)
 class Carrier:
     """Explicit ordered angular registry; category and label semantics are external."""
@@ -97,11 +90,6 @@ class Carrier:
         if len(index) != len(self.identities):
             raise ValueError('duplicate carrier identity')
         object.__setattr__(self, '_index', MappingProxyType(index))
-
-    @property
-    def receipt(self) -> str:
-        """Only the legacy archive needs the source-qualified registry digest."""
-        return _digest(['ucns.ordinal-carrier.v1', self.source, self.identities])
 
     def index(self, identity: str) -> int:
         try:

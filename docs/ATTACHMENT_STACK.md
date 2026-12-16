@@ -74,8 +74,8 @@ incoming = attach(left, 3, right)
 sentence = stack('example', (Closed(left, 'root-endpoint-v1'),
                              Closed(right, 'root-endpoint-v1')),
                  relation='declared-sequence', source='example')
-assert replay_graph(export_graph(sentence)).recover() == tuple('bullshit')
-assert replay_view(export_view(sentence))[0].receipt == sentence.receipt
+assert replay_graph(export_graph(sentence)).rays == sentence.rays
+assert replay_view(export_view(sentence))[0].rays == sentence.rays
 ```
 
 `attach` rigidly transports an incoming stack without recontracting its radii.
@@ -88,11 +88,12 @@ check. Zero or unsupported cases refuse that candidate; the exit-frame candidate
 remains defined. UCNS does not infer compound spelling,
 sentences, punctuation functions or definition ownership.
 
-`export_graph` includes all carriers and interiors. Replay requires the complete
-canonical graph and rejects cycles, missing references, extra nodes, changed
-bindings and substituted receipts. It accepts data, never executable expressions.
-The historical `ordinal_affixiation` schema remains explicitly replayable; its
-old shared-origin geometry is not relabeled as this new attachment construction.
+The codec reads exact local directions, dyadic radii and attached child frames.
+The angular registry is explicit for non-Unicode carriers. Radius determines
+occurrence order. A hinge retains both sides. When both child bearings coincide,
+the inverse chooses the endpoint convention. Original labels, provenance and the
+choice between geometrically identical bindings are unrecoverable. Independently
+compare the original when a different valid geometry must be detected.
 
 ## Verification and boundary
 

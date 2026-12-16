@@ -44,27 +44,20 @@ parent = close_unicode((pair, pair), relation="addition", source="example:parent
 assert parent.recover() == word.text * 4
 assert parent.participants[0] is pair
 assert unicode_resultant(parent) == unicode_resultant(word).scaled(4)
-assert replay_unicode_graph(export_unicode_graph(parent)).receipt == parent.receipt
+assert replay_unicode_graph(export_unicode_graph(parent)).recover() == parent.recover()
 ```
 
-The graph includes every retained object, source, relation, occurrence, exact
-result and receipt. Shared storage never deduplicates occurrences. Graph
-replay refuses missing/extra nodes, cycles, changed scalar anatomy, changed
-placement, noncanonical rationals and altered provenance, even if the outer
-digest is recomputed. Receipts establish integrity, not authentication.
-
-Run `python -m pytest tests/test_unicode_recursive.py tests/test_unicode_addition.py`;
-the complete geometry outcome gate remains required. Falsifiers include exact
-cardinal-direction sums, cancellation and reuse of zero, changed order/grouping,
-1,100 nested levels, replay followed by another addition, retained child radii,
-Unicode/UTF-8/UTF-32BE recovery, shared occurrences and forged-result rejection.
+Each occurrence retains its local interior. The inverse reads exact scalar
+turns, radii and rotations, then checks additive resultants where present.
+It rejects cyclic interiors and noncanonical rational pairs. A different
+valid geometry cannot be detected without an independent original. Source
+and relation labels are external to the geometry.
 
 ## Declared-placement replay
 
 Explicit `bearings=(...)` selects the previous `UnicodeClosedFrame` operation.
 At bearing `t`, parent radius `R`, and local rotation `a`, its reversible map is
-`T(z) = R exp(2πit) + exp(2πia) z`. Old v2 glyph/frame records and v1 explicit-frame
-receipts remain unchanged. This optional placement operation is distinct from
+`T(z) = R exp(2πit) + exp(2πia) z`. This optional placement operation is distinct from
 the default sum; its parameters do not become prerequisites for addition.
 
 ## Source and rollback
