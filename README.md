@@ -501,3 +501,65 @@ satellites while placing a fresh sequence, retaining multiplicity at ties.
 hmmm — This local alignment is a candidate. Axis support alone can rule
 out a landing. A pair of one-spoke sequences always closes at the
 normalized exit, which carries no discriminating information.
+
+### Joint attention candidate
+
+Use `ucns.joint_attention.Surround` for simultaneous recursive and
+inter-scale comparison. The earlier point-landing construction remains a
+separate control. This candidate asks whether one oriented constituent ray
+can remain in the open half of **every** comparison along its path. It does
+not identify axes of unrelated arities.
+
+For an axis at turn t, split each chart by the diameter perpendicular to t.
+A ray at turn u, radius r and normal v contributes
+
+    (1 + copies) (r² + v·v) sign(cos(2π(u−t)))
+
+to the difference of polar second moments. Quarter turns contribute zero.
+The sign is computed by exact circular order and all sums use integers
+after clearing denominators. A strictly positive difference keeps the ray.
+Zero, including a balanced chart, gives no direction. Each lane supplies
+nonnegative integer copies independently. No distances to other candidates,
+float thresholds, ranking or tie breaker enter the construction.
+
+1. Form the comparison of the two intact neighbors where both exist.
+   Compare the proposal to that comparison, or to the one available side.
+   Inspect the full recursive shape. Use each local ray and, once per
+   aligned pair at each comparison, the shared projected radial segment.
+   The latter has the shorter radius and zero added copies. With two sides
+   the same ray must survive the inner comparison on its own too.
+2. Rebuild the window and whole from their ordered parts. Compare the
+   constituent rays against both in the common local zero chart. Additional
+   copies of a closed sequence act on its exit. Keep perpendicular support
+   in construction, including zero components.
+3. Rotate each constituent axis by the focused joint's turn minus the
+   proposal's exit. Compare that carried direction to the centered unit
+   star, including its new branch, each intact sibling occurrence and the
+   center's interior rays. Rotate only the receiving star by its center.
+   Each satellite includes the actual anchored normal displacement.
+4. Intersect by constituent index. A ray from one position cannot complete
+   a path begun by a different ray. Bit zero is the first ray in radius
+   order. The uncentered and sibling-free fields expose separate controls.
+
+Example with one cold lane and one lane with seven added copies
+
+```python
+from fractions import Fraction as F
+from ucns.normal_grid import sequence
+from ucns.joint_attention import Surround
+
+x, y = sequence([F(0)]), sequence([F(1, 8)])
+z, m = (0, 0), (0, 7)
+scope = Surround(x, (), z, ())
+chart = ((x, y), 0, (z, m), z)
+trace = scope.trace(x, (y,), ((z,), (m,)), chart, chart)
+print(trace.paths())
+```
+
+Supply ordered sequences, a window aligned with the whole, intact neighbor
+operands, and one multiplicity vector per occurrence. No neighbor means
+the caller must abstain. This projection retains normal squared extent
+and radial alignment, but different vectors can have equal norm. Sector,
+SVD and walk diagnostics are available in shape inspection and do not
+supply additional decision criteria. The half-disk rule is a research
+hypothesis. Its domain usefulness remains hmmm.
