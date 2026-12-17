@@ -602,3 +602,34 @@ Recompute near-axis residuals directly. Axes at or below 1e-28 of total
 tip squared length have unresolved extent and are skipped. A chart without
 measurable extent raises. Require positive balance above 1e-12 of the
 corresponding total mass. These tolerances are numerical conventions.
+
+### SPACE-axis interference experiment
+
+Use `ucns.native_sweep.SpaceSweep` with the same inputs as `Sweep`.
+SPACE is the directed zero-turn unit spoke in each local chart. It is
+distinct from the Cartesian origin and adds no artificial occurrence.
+Only this axis determines orbit mass here. For each incoming segment,
+drop the axial component of both endpoints to obtain transverse a and b
+in all remaining native dimensions. Integrate squared distance to the
+axis as (a·a + a·b + b·b)/3. Linked tips also contribute b·b/3 for the
+radial spoke. This is the second moment of the rotational profile.
+In two dimensions it measures transverse distance only. A wholly axial
+walk has no transverse signal and cannot establish positive support.
+
+At each tip bearing the amplitude is this moment times one plus attached
+heat. Each tip adds its amplitude on the near half-turn and subtracts
+it on the far half. Sum before taking the sign. Open cells require net
+amplitude above 1e-12 of total mass. Isolated endpoints have zero width.
+
+Comparisons share local SPACE. A sequence transports its child's phase
+by joint bearing minus child exit. These directed offsets add modulo one.
+Window and whole each attach the candidate directly. The centered star
+adds the satellite joint minus the whole exit to the whole offset.
+Pull support back to the candidate by subtracting each accumulated offset.
+Intersect positive cells across the comparison, optional inner comparison,
+window, whole and star. The returned widths in turns correspond to full
+heat, unit copies, then full heat with transport disabled. The original
+all-axis Sweep remains available.
+
+hmmm — Grouping preserves addition of directed angles. Grouping can
+change radii, transverse mass and the comparisons themselves.
