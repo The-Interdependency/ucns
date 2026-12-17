@@ -464,3 +464,40 @@ comparison spokes, without bending one frame to fit the other.
 hmmm — These are discrete measurements under a local alignment. Continuous
 curvature, unrecorded motion and a global boundary do not follow from a set
 of spokes.
+
+### Inter-scale attention candidate
+
+`ucns.inter_scale.attention(frame, focus)` descends a native frame. The optional
+tuple of occurrence indices follows radius order with equal radii ordered
+by spoke. An empty path explores all branches. The origin of a centered
+star supplies orientation and translation and is excluded as a satellite.
+Each placement joins an intact child and its containing frame on unit
+comparison spokes. A primitive gets its one-ray sequence. Comparing two
+adjacent placements forms another gonol. The shared middle frame must be
+both the lower whole and the upper constituent.
+
+For a joint at turn t and radius r, let T be the exit turn of its sequence,
+the orientation of its centered star or zero for an uncentered star. R is
+the outer spoke radius. Transfer to the next chart by constructing the
+point at t − T + T′ modulo one and rR′/R. Work relative to each origin.
+Two choices of normal transport are exposed.
+
+- Rigid transport scales every normal component by R′/R with unchanged
+  paths. A primitive chart cannot supply nested paths this way.
+- Lifted transport scales the parent-level axes and re-embeds the intact
+  lower whole through the native normal advance at the transported radius.
+  Earlier receiving siblings supply their own interior directions by the
+  same dyadic progression. Old child directions now travel inside the
+  lower whole. They are never copied again as parent axes. Missing or
+  extra parent axes prevent closure, including zero-valued axes.
+
+Closure requires that the constructed point land on the receiving joint
+in radius, turn and the entire ordered normal vector. The tip has no
+interior. Its comparison gonol retains both complete interior frames.
+No stored features, distance threshold, ranking or label mapping enter
+the transport. `centered_focus(center, siblings)` keeps the unchanged
+satellites while placing a fresh sequence, retaining multiplicity at ties.
+
+hmmm — This local alignment is a candidate. Axis support alone can rule
+out a landing. A pair of one-spoke sequences always closes at the
+normalized exit, which carries no discriminating information.
