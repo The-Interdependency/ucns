@@ -1,8 +1,20 @@
 """Transient comparison stars over exact local normal-grid charts."""
 # === MODULE_BUILD ===
 # id: recursive_attention
-# module_kind: geometry
-# public_surface: compare, measure
+#   module_name: attention
+#   module_kind: engine
+#   summary: Build and measure nested comparison gonols
+#   owner: UCNS
+#   public_surface: compare, measure
+#   internal_surface: _check, _chart, _canonical, _pair, _measure
+#   auth_boundary: none
+#   storage_boundary: none
+#   network_boundary: none
+#   user_data_boundary: none
+#   admin_only: false
+#   tests: none
+#   rollout: recursive shape comparisons
+#   rollback: restore previous geometry revision
 # === END MODULE_BUILD ===
 # === CONTRACTS ===
 # id: comparison_incidence

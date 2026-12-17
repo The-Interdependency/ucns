@@ -1,11 +1,23 @@
 """Ephemeral measurements of recursive comparison charts."""
 # === MODULE_BUILD ===
 # id: comparison_shape
-# module_kind: geometry
-# public_surface: inspect
+#   module_name: shape
+#   module_kind: engine
+#   summary: Inspect exact incidences and numerical diagnostics of comparison overlays
+#   owner: UCNS
+#   public_surface: inspect
+#   internal_surface: _leaf, _node, _overlay, _sector, _points
+#   auth_boundary: none
+#   storage_boundary: none
+#   network_boundary: none
+#   user_data_boundary: none
+#   admin_only: false
+#   tests: none
+#   rollout: explicit comparison inspection
+#   rollback: restore previous geometry revision
 # === END MODULE_BUILD ===
 # === CONTRACTS ===
-# id: comparison_shape
+# id: comparison_shape_incidence
 # given: a validated comparison gonol
 # then: measure each overlay locally, preserving exact sector incidence separately from estimates
 # === END CONTRACTS ===

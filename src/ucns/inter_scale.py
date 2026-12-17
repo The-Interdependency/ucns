@@ -1,8 +1,20 @@
 """Transport a pointed constituent-to-whole gonol into another local chart."""
 # === MODULE_BUILD ===
 # id: inter_scale
-# module_kind: geometry
-# public_surface: placements, transport, attention, centered_focus
+#   module_name: inter_scale
+#   module_kind: engine
+#   summary: Carry a joint through adjacent local charts under the point-landing control
+#   owner: UCNS
+#   public_surface: placements, transport, attention, centered_focus
+#   internal_surface: _ordered, _placements, _chart, _lift, _descend
+#   auth_boundary: none
+#   storage_boundary: none
+#   network_boundary: none
+#   user_data_boundary: none
+#   admin_only: false
+#   tests: none
+#   rollout: explicit placement diagnostics
+#   rollback: restore previous geometry revision
 # === END MODULE_BUILD ===
 # === CONTRACTS ===
 # id: inter_scale_closure

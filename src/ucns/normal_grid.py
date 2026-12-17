@@ -6,9 +6,20 @@ unit circle is distinct from the ordered length of its radial spoke.
 """
 # === MODULE_BUILD ===
 # id: ucns_normal_grid
-# module_name: normal_grid
-# module_kind: geometry
-# public_surface: sequence, star, read, axes, lifted_axes, normal_vectors, centered, separate
+#   module_name: normal_grid
+#   module_kind: engine
+#   summary: Construct and invert polar sequences and centered stars
+#   owner: UCNS
+#   public_surface: sequence, star, read, axes, lifted_axes, normal_vectors, centered, separate
+#   internal_surface: _advance, _anchor, _bearing, _exact
+#   auth_boundary: none
+#   storage_boundary: none
+#   network_boundary: none
+#   user_data_boundary: none
+#   admin_only: false
+#   tests: none
+#   rollout: normal-grid constructors
+#   rollback: restore previous geometry revision
 # === END MODULE_BUILD ===
 # === CONTRACTS ===
 # id: normal_grid_inverse
