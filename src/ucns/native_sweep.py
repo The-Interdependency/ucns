@@ -68,8 +68,13 @@ def orbits(points, starts):
     # vectors directly for those sections instead of dropping small radii.
     if p.shape[1] > 2:
         scale = (a*a+p*p).sum(1)[:, None]
-        i, j = np.nonzero(aa+bb <= 1e-9*scale)
-        if len(i):
+        rows, columns = np.nonzero(aa+bb <= 1e-9*scale)
+        # A collinear walk can select every pair. Bound each temporary
+        # matrix to 2**17 doubles, or one vector for very wide charts.
+        batch = max(1, (1 << 17) // p.shape[1])
+        for first in range(0, len(rows), batch):
+            i = rows[first:first+batch]
+            j = columns[first:first+batch]
             axes = np.zeros((len(i), p.shape[1]))
             coord = j < p.shape[1]
             axes[np.flatnonzero(coord), j[coord]] = 1
@@ -188,7 +193,7 @@ class Sweep:
                                      for k, v in local)
         return s.turn, s.radius, vector, heat, False
 
-    def paths(self, candidate, neighbors, local_heat, window, whole):
+    def paths(self, candidate, neighbors, local_heat, window, whole, *, positions=None):
         """Return widths in turns for full, cold and unswept support."""
         for parts, _, heat, extra in (window, whole):
             if len(parts) != len(heat) or any(type(n) is not int or n < 0 for n in (*heat, extra)):
@@ -203,8 +208,17 @@ class Sweep:
                 or whole[0][start:end] != window[0] or whole[2][start:end] != window[2]
                 or window[0][window[1]] != candidate):
             raise ValueError('detached focus')
-        left, right = window[0][:window[1]], window[0][window[1]+1:]
-        expected = tuple(v for side in (left, right[::-1]) for v in side[:1])
+        # Use adjacent occurrences by default. Consumers that keep
+        # intervening structure must bind their operands explicitly.
+        parts, focus = window[:2]
+        offsets = tuple(d for d in (-1, 1) if 0 <= focus+d < len(parts))
+        if positions is None:
+            positions = tuple(focus+d for d in offsets)
+        if len(positions) != len(offsets) or any(
+                type(i) is not int or not 0 <= i < len(parts) or (i-focus)*d <= 0
+                for i, d in zip(positions, offsets)):
+            raise ValueError('comparison positions must flank the focus')
+        expected = tuple(parts[i] for i in positions)
         if not neighbors or neighbors != expected or len(local_heat) != 1+len(neighbors):
             raise ValueError('missing or detached comparison')
         other = neighbors[0] if len(neighbors) == 1 else compare(*neighbors)
