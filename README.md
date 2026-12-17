@@ -400,3 +400,21 @@ Retaining an attachment while removing the interior preserves information
 from that interior. In a flat sequence the normal coordinates and known
 dyadic radii recover all turns after the first. The exit fixes the first
 modulo one turn. This is reconstruction, not evidence of semantic prediction.
+
+### Recursive comparison candidate
+
+`ucns.attention.compare(a, b)` places two validated normal-grid frames on
+orthogonal unit spokes. A comparison can occupy either spoke in another
+comparison without a sequence exit. Branch order orients the signed difference.
+`measure` reconstructs equal-radius pairs on demand in aligned local charts,
+including all pairs at tied radii and recursively meeting interiors. It retains
+turn differences modulo one, exact normal differences and support agreement.
+Contact requires coincident turn, vector and interior at a radial path.
+A nested pair exposes the union and intersection of contact paths and the
+intersection of signed difference shapes. These sets describe presence.
+The joint tuples retain multiplicity. A plain operand facing a comparison
+is compared against each branch. Comparing large stars can take quadratic
+space and time. No shape index or measurements are stored in either operand.
+
+hmmm — Shared local axes are a declared alignment. This does not establish
+a unique global alignment or a continuous boundary for arbitrary frames.
