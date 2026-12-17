@@ -563,3 +563,42 @@ and radial alignment, but different vectors can have equal norm. Sector,
 SVD and walk diagnostics are available in shape inspection and do not
 supply additional decision criteria. The half-disk rule is a research
 hypothesis. Its domain usefulness remains hmmm.
+
+### Native axial sweeps (candidate)
+
+`ucns.native_sweep.Sweep` retains every path coordinate in the recursive
+comparison overlay, aligned window, entire sequence and centered star.
+Tied satellites get disjoint normal paths. Nested comparisons contribute
+their own interior constraint. The star uses the actual focus placement.
+No rendered height, projected image or external relation enters the solver.
+
+In dimension d ≥ 3 fix each coordinate direction and each occurrence ray
+in turn. For unit axis u take all rotations fixing u. At each point p of
+the walk the orbit is a sphere in the transverse space, with axial height
+p·u and squared radius ‖p‖² − (p·u)². This describes every transverse
+rotation analytically. In two dimensions only the origin rotation is used,
+since fixing a nonzero vector leaves the identity. This is a Euclidean
+normal-grid experiment, independent of lifted ribbon motion.
+
+`orbits(tips, starts)` returns the two axial heights and three quadratic
+Bernstein coefficients per segment and axis. For an edge from a to b,
+take A and B perpendicular to the axis by removing the axial components
+of a and b. The coefficients are A·A, A·B and B·B. Their mean integrates
+squared radius over the unit edge parameter. Each tip also carries its
+origin spoke, counted once. No edge joins separate branches. This moment
+loses some shape information, including traversal direction on an isolated
+edge. Keep the endpoint orientation and occurrence multiplicity attached.
+
+For every axis, balance these integrals on the two sides of an oriented
+diameter, using the receiving tip's original turn for incidence and one
+copy plus its exposure. Intersect the positive angular cells over all axes
+and all charts. `Sweep.paths` returns widths in turns for the heated sweep,
+the same sweep with one copy per occurrence and the heated unswept tip
+squared lengths. Width excludes isolated directions. This unanimity rule
+is a falsifiable choice. It can discard paths that exist on individual axes.
+
+Turns and cell widths use fractions. Orbit measurements use float64.
+Recompute near-axis residuals directly. Axes at or below 1e-28 of total
+tip squared length have unresolved extent and are skipped. A chart without
+measurable extent raises. Require positive balance above 1e-12 of the
+corresponding total mass. These tolerances are numerical conventions.

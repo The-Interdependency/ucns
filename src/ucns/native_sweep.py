@@ -1,0 +1,227 @@
+"""Candidate full orbits of oriented normal-grid walks. No display projection."""
+# === MODULE_BUILD ===
+# id: native_sweep
+#   module_name: native_sweep
+#   module_kind: engine
+#   summary: Construct axial orbit profiles and intersect their open angular cells.
+#   owner: UCNS
+#   public_surface: orbits, Sweep
+#   internal_surface: _walk, _layers, _cells, _intersection, _angles
+#   tests: hmmm
+#   rollout: explicit import
+#   rollback: omit native sweep
+#   auth_boundary: none
+#   storage_boundary: none
+#   network_boundary: none
+#   user_data_boundary: none
+#   admin_only: false
+# === END MODULE_BUILD ===
+# === CONTRACTS ===
+# id: native_orbit_support
+# given: nested comparison, aligned sequence placements and centered star with attached multiplicities
+# then: intersect positive-width support across axial sweeps and recursively enclosing charts
+# === END CONTRACTS ===
+from fractions import Fraction as F
+from functools import lru_cache
+from math import cos, sin, tau
+
+import numpy as np
+
+from .attention import Gonol, compare
+from .normal_grid import centered, sequence, star
+
+
+@lru_cache(maxsize=8192)
+def _angles(t):
+    return cos(tau * float(t)), sin(tau * float(t))
+
+
+def orbits(points, starts):
+    """Rows are tips, starts are the preceding walk points (zero at a root).
+
+    About each fixed unit u, the full stabilizer orbit of a segment a..b
+    has height linear in s and squared transverse radius quadratic in s.
+    Return endpoint heights, quadratic Bernstein coefficients and integrated
+    squared section radii for both the walk and the origin spokes.
+    """
+    p = np.asarray(points, dtype=float)
+    a = np.asarray(starts, dtype=float)
+    if p.ndim != 2 or a.shape != p.shape or not len(p) or p.shape[1] < 2:
+        raise ValueError('paired native points required')
+    lengths = np.linalg.norm(p, axis=1)
+    if (not np.isfinite(p).all() or not np.isfinite(a).all()
+            or not np.all(lengths) or not np.isfinite(lengths).all()):
+        raise ValueError('finite nonzero tips and finite starts required')
+    # SO(2) has no nontrivial rotations fixing a line. In a purely planar
+    # chart use only its origin orbit. Otherwise keep every native coordinate
+    # and every occurrence axis, including repeated directions.
+    if p.shape[1] == 2:
+        h = k = np.zeros((len(p), 1))
+    else:
+        directions = p / lengths[:, None]
+        h = np.column_stack((a, a @ directions.T))
+        k = np.column_stack((p, p @ directions.T))
+    aa = (a*a).sum(1)[:, None] - h*h
+    ab = (a*p).sum(1)[:, None] - h*k
+    bb = (p*p).sum(1)[:, None] - k*k
+    # Subtraction loses narrow orbits near an axis. Form the transverse
+    # vectors directly for those sections instead of dropping small radii.
+    if p.shape[1] > 2:
+        scale = (a*a+p*p).sum(1)[:, None]
+        i, j = np.nonzero(aa+bb <= 1e-9*scale)
+        if len(i):
+            axes = np.zeros((len(i), p.shape[1]))
+            coord = j < p.shape[1]
+            axes[np.flatnonzero(coord), j[coord]] = 1
+            axes[~coord] = directions[j[~coord]-p.shape[1]]
+            x = a[i] - h[i, j, None]*axes
+            y = p[i] - k[i, j, None]*axes
+            aa[i, j] = (x*x).sum(1)
+            ab[i, j] = (x*y).sum(1)
+            bb[i, j] = (y*y).sum(1)
+    # Integral along a..b is (aa+ab+bb)/3. A separate 0..b contributes
+    # bb/3 only when the incoming walk is not already that spoke.
+    mass = (aa + ab + bb + np.any(a, axis=1)[:, None]*bb) / 3
+    return (h, k), (aa, ab, bb), np.maximum(mass, 0)
+
+
+def _walk(frame, heat):
+    return [(s.turn, s.radius, s.vector, n, i > 0)
+            for i, (s, n) in enumerate(zip(frame, heat, strict=True))]
+
+
+def _layers(node, counts):
+    if not isinstance(node, Gonol):
+        return _walk(node, next(counts))
+    left, right = (_layers(child, counts) for child in node.branches)
+    # Intersections are themselves available to the enclosing comparison.
+    rays = left + right
+    for t, r, u, _, _ in left:
+        for angle, length, v, _, _ in right:
+            if t != angle:
+                continue
+            a, b = dict(u), dict(v)
+            if all(a.get(k, 0)*length == b.get(k, 0)*r for k in a.keys() | b.keys()):
+                rays.append((t, min(r, length), u if r <= length else v, 0, False))
+    return rays
+
+
+def _cells(rows, phase=F()):
+    # Preserve normal paths (including zero-valued axes) through the spin.
+    keys = sorted({key for _, _, vector, _, _ in rows for key, _ in vector})
+    columns = {key: i+2 for i, key in enumerate(keys)}
+    p = np.zeros((len(rows), len(keys)+2))
+    starts = np.zeros_like(p)
+    heat = []
+    events = {}
+    initial = []
+    for i, (t, r, vector, n, linked) in enumerate(rows):
+        if type(n) is not int or n < 0:
+            raise ValueError('nonnegative integer multiplicity required')
+        x, y = _angles(t)
+        p[i, :2] = float(r)*x, float(r)*y
+        for key, value in vector:
+            p[i, columns[key]] = float(value)
+        if linked:
+            starts[i] = p[i-1]
+        heat.append(1+n)
+        lo, hi = (t-phase-F(1, 4)) % 1, (t-phase+F(1, 4)) % 1
+        initial.append(1 if lo > hi else -1)
+        events.setdefault(lo, []).append((i, 2))
+        events.setdefault(hi, []).append((i, -2))
+    _, _, mass = orbits(p, starts)
+    heat = np.asarray(heat, dtype=float)[:, None]
+    raw = (p*p).sum(1)[:, None]
+    # Ignore only axes with numerically zero transverse extent. Resolve
+    # near-balanced cells conservatively, never by proposal order.
+    keep = mass.sum(0) > 1e-28 * raw.sum()
+    if not keep.any():
+        raise ArithmeticError('unresolved orbit extent')
+    mass = mass[:, keep]
+    count = mass.shape[1]
+    weights = np.column_stack((mass*heat, mass, raw*heat))
+    angles = sorted(events.keys() | {F()})
+    steps = np.zeros((len(angles), len(rows)))
+    steps[0] = initial
+    for j, angle in enumerate(angles):
+        for i, change in events.get(angle, ()):
+            steps[j, i] += change
+    positive = steps.cumsum(0) @ weights > 1e-12 * weights.sum(0)
+    flags = (positive[:, :count].all(1), positive[:, count:-1].all(1), positive[:, -1])
+    bounds = list(zip(angles, angles[1:]+[F(1)], strict=True))
+    return tuple([ab for ab, ok in zip(bounds, lane, strict=True) if ok] for lane in flags)
+
+
+def _intersection(left, right):
+    i = j = 0
+    result = []
+    while i < len(left) and j < len(right):
+        a, b = left[i]
+        c, d = right[j]
+        if max(a, c) < min(b, d):
+            result.append((max(a, c), min(b, d)))
+        i += b <= d
+        j += d <= b
+    return result
+
+
+class Sweep:
+    """Prepare a centered chart once per gap. No moving proposal is cached."""
+
+    def __init__(self, center, siblings):
+        self.origin, trigger = center
+        if (not self.origin or self.origin[-1].radius != F(1, 2)
+                or any(a.radius >= b.radius for a, b in zip(self.origin, self.origin[1:]))):
+            raise ValueError('sequence center required')
+        self.size = len(siblings)
+        self.fixed = [self._place(b, n, i) for i, (b, n) in enumerate(siblings)]
+        for i, s in enumerate(self.origin):
+            vector = tuple(((-1, *key), v) for key, v in s.vector)
+            self.fixed.append((s.turn, s.radius, vector, trigger, i > 0))
+
+    def _place(self, frame, heat, i):
+        # Same orthogonal path placement as normal_grid.normal_vectors.
+        # Bind equal-radius satellites singly so heat never moves between ties.
+        base, s = centered(self.origin, star((frame,)))
+        local = s.vector[len(base.vector):]
+        vector = base.vector + tuple(((i+2,) if len(k) == 1 else (i, *k[1:]), v)
+                                     for k, v in local)
+        return s.turn, s.radius, vector, heat, False
+
+    def paths(self, candidate, neighbors, local_heat, window, whole):
+        """Return widths in turns for full, cold and unswept support."""
+        for parts, _, heat, extra in (window, whole):
+            if len(parts) != len(heat) or any(type(n) is not int or n < 0 for n in (*heat, extra)):
+                raise ValueError('one nonnegative count per occurrence and span required')
+        if any(not frame or frame[-1].radius != F(1, 2)
+               or any(a.radius >= b.radius for a, b in zip(frame, frame[1:]))
+               for frame in (candidate, *neighbors)):
+            raise ValueError('ordered sequence frames required')
+        start = whole[1] - window[1]
+        end = start + len(window[0])
+        if (start < 0 or not 0 <= window[1] < len(window[0])
+                or whole[0][start:end] != window[0] or whole[2][start:end] != window[2]
+                or window[0][window[1]] != candidate):
+            raise ValueError('detached focus')
+        left, right = window[0][:window[1]], window[0][window[1]+1:]
+        expected = tuple(v for side in (left, right[::-1]) for v in side[:1])
+        if not neighbors or neighbors != expected or len(local_heat) != 1+len(neighbors):
+            raise ValueError('missing or detached comparison')
+        other = neighbors[0] if len(neighbors) == 1 else compare(*neighbors)
+        tree = compare(candidate, other)
+        charts = [_cells(_layers(tree, iter(local_heat)))]
+        if len(neighbors) == 2:
+            charts.append(_cells(_layers(other, iter(local_heat[1:]))))
+        for parts, index, heat, extra in (window, whole):
+            chart = sequence(parts)
+            charts.append(_cells(_walk(chart, (*heat[:-1], heat[-1]+extra))))
+        phase = chart[index].turn - candidate[-1].turn
+        rays = [*self.fixed, self._place(chart, extra, self.size)]
+        charts.append(_cells(rays, phase))
+        widths = []
+        for lane in zip(*charts, strict=True):
+            cells = lane[0]
+            for other_cells in lane[1:]:
+                cells = _intersection(cells, other_cells)
+            widths.append(sum((b-a for a, b in cells), F()))
+        return tuple(widths)
