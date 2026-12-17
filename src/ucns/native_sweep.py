@@ -5,8 +5,8 @@
 #   module_kind: engine
 #   summary: Construct axial orbit profiles and intersect their open angular cells.
 #   owner: UCNS
-#   public_surface: orbits, Sweep
-#   internal_surface: _walk, _layers, _cells, _intersection, _angles
+#   public_surface: orbits, Sweep, SpaceSweep
+#   internal_surface: _walk, _layers, _profile, _interference, _cells, _intersection, _angles, _space_cells, _carry
 #   tests: hmmm
 #   rollout: explicit import
 #   rollback: omit native sweep
@@ -111,7 +111,7 @@ def _layers(node, counts):
     return rays
 
 
-def _cells(rows, phase=F()):
+def _profile(rows, phase, *, axial=False):
     # Preserve normal paths (including zero-valued axes) through the spin.
     keys = sorted({key for _, _, vector, _, _ in rows for key, _ in vector})
     columns = {key: i+2 for i, key in enumerate(keys)}
@@ -124,6 +124,8 @@ def _cells(rows, phase=F()):
         if type(n) is not int or n < 0:
             raise ValueError('nonnegative integer multiplicity required')
         x, y = _angles(t)
+        if axial and t % 1 == F(1, 2):
+            y = 0.0  # sin(pi) is exactly zero on the SPACE line.
         p[i, :2] = float(r)*x, float(r)*y
         for key, value in vector:
             p[i, columns[key]] = float(value)
@@ -134,6 +136,22 @@ def _cells(rows, phase=F()):
         initial.append(1 if lo > hi else -1)
         events.setdefault(lo, []).append((i, 2))
         events.setdefault(hi, []).append((i, -2))
+    return p, starts, heat, events, initial
+
+
+def _interference(events, initial, weights):
+    angles = sorted(events.keys() | {F()})
+    steps = np.zeros((len(angles), len(initial)))
+    steps[0] = initial
+    for j, angle in enumerate(angles):
+        for i, change in events.get(angle, ()):
+            steps[j, i] += change
+    positive = steps.cumsum(0) @ weights > 1e-12 * weights.sum(0)
+    return angles, positive
+
+
+def _cells(rows, phase=F()):
+    p, starts, heat, events, initial = _profile(rows, phase)
     _, _, mass = orbits(p, starts)
     heat = np.asarray(heat, dtype=float)[:, None]
     raw = (p*p).sum(1)[:, None]
@@ -145,13 +163,7 @@ def _cells(rows, phase=F()):
     mass = mass[:, keep]
     count = mass.shape[1]
     weights = np.column_stack((mass*heat, mass, raw*heat))
-    angles = sorted(events.keys() | {F()})
-    steps = np.zeros((len(angles), len(rows)))
-    steps[0] = initial
-    for j, angle in enumerate(angles):
-        for i, change in events.get(angle, ()):
-            steps[j, i] += change
-    positive = steps.cumsum(0) @ weights > 1e-12 * weights.sum(0)
+    angles, positive = _interference(events, initial, weights)
     flags = (positive[:, :count].all(1), positive[:, count:-1].all(1), positive[:, -1])
     bounds = list(zip(angles, angles[1:]+[F(1)], strict=True))
     return tuple([ab for ab, ok in zip(bounds, lane, strict=True) if ok] for lane in flags)
@@ -221,6 +233,9 @@ class Sweep:
         expected = tuple(parts[i] for i in positions)
         if not neighbors or neighbors != expected or len(local_heat) != 1+len(neighbors):
             raise ValueError('missing or detached comparison')
+        return self._support(candidate, neighbors, local_heat, window, whole)
+
+    def _support(self, candidate, neighbors, local_heat, window, whole):
         other = neighbors[0] if len(neighbors) == 1 else compare(*neighbors)
         tree = compare(candidate, other)
         charts = [_cells(_layers(tree, iter(local_heat)))]
@@ -239,3 +254,62 @@ class Sweep:
                 cells = _intersection(cells, other_cells)
             widths.append(sum((b-a for a, b in cells), F()))
         return tuple(widths)
+
+
+def _space_cells(rows):
+    p, starts, heat, events, initial = _profile(rows, F(), axial=True)
+    # The directed SPACE spoke is coordinate zero in each native chart.
+    # Integrate the transverse squared norm along the incoming segment
+    # and, for a linked tip, its additional spoke from the origin.
+    a, b = starts[:, 1:], p[:, 1:]
+    bb = (b*b).sum(1)
+    mass = ((a*a + a*b).sum(1) + bb*(1 + np.asarray(
+        [int(row[-1]) for row in rows]))) / 3
+    weights = np.column_stack((mass*np.asarray(heat), mass))
+    angles, positive = _interference(events, initial, weights)
+    bounds = list(zip(angles, angles[1:]+[F(1)], strict=True))
+    return tuple([(lo, hi) for (lo, hi), ok in zip(bounds, lane, strict=True) if ok]
+                  for lane in positive.T)
+
+
+def _carry(cells, turn):
+    moved = []
+    for a, b in cells:
+        left = (a + turn) % 1
+        right = left + (b-a)
+        moved.append((left, min(right, F(1))))
+        if right > 1:
+            moved.append((F(), right-1))
+    return sorted(moved)
+
+
+# === CONTRACTS ===
+# id: space_wave_support
+# given: native charts with SPACE at turn zero and attached occurrence heat
+# then: transport signed wave support along joints and retain both control widths
+# === END CONTRACTS ===
+class SpaceSweep(Sweep):
+    """SPACE-axis second moment and signed half-turn waves.
+
+    Return common widths for transported heat, transported unit copies,
+    and heated charts with independent zero phases (transport ablation).
+    """
+
+    def _support(self, candidate, neighbors, local_heat, window, whole):
+        other = neighbors[0] if len(neighbors) == 1 else compare(*neighbors)
+        charts = [(_layers(compare(candidate, other), iter(local_heat)), F())]
+        if len(neighbors) == 2:
+            charts.append((_layers(other, iter(local_heat[1:])), F()))
+        for parts, index, heat, extra in (window, whole):
+            chart = sequence(parts)
+            offset = chart[index].turn - candidate[-1].turn
+            charts.append((_walk(chart, (*heat[:-1], heat[-1]+extra)), offset))
+        # The definition is a satellite. Its parent adds the center exit.
+        tip = self._place(chart, extra, self.size)
+        charts.append(([*self.fixed, tip], offset + tip[0] - chart[-1].turn))
+        support = [[(F(), F(1))] for _ in range(3)]
+        for rows, offset in charts:
+            full, cold = _space_cells(rows)
+            for i, lane in enumerate((_carry(full, -offset), _carry(cold, -offset), full)):
+                support[i] = _intersection(support[i], lane)
+        return tuple(sum((b-a for a, b in lane), F()) for lane in support)
