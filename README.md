@@ -368,3 +368,8 @@ A simultaneous star has no first spoke. It uses unit radii and n independent
 normals over the shared plane. Normal numbering is a choice of basis.
 Equal bearings keep their multiplicity. Stars have no inferred exit.
 The sparse axes are derived from the frame. They add no evidence of order.
+
+Use `centered(sequence_frame, star_frame)` for a star whose origin has its
+own interior. Its spokes rotate by the center's exit turn. `separate`
+recovers that interior at zero radius and undoes the rotation of the unit
+spokes. The radius of the origin never scales its local contents.

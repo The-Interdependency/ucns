@@ -8,7 +8,7 @@ unit circle is distinct from the ordered length of its radial spoke.
 # id: ucns_normal_grid
 # module_name: normal_grid
 # module_kind: geometry
-# public_surface: sequence, star, read, axes
+# public_surface: sequence, star, read, axes, centered, separate
 # === END MODULE_BUILD ===
 # === CONTRACTS ===
 # id: normal_grid_inverse
@@ -99,3 +99,38 @@ def axes(frame):
         local = s.turn if star_frame else (s.turn - (previous if i else 0)) % 1
         previous = s.turn
         yield local, s.radius, ({i + 1 + int(star_frame): F(1)} if i or star_frame else {})
+
+
+def centered(center, satellites):
+    """Orient a unit star in the exit frame of an intact sequence.
+
+    The zero-radius spoke is the embedded origin. Its interior is the
+    complete local sequence, not a position in the surrounding star.
+    """
+    turn, interior = _bearing(center)
+    if not interior or read(satellites)[0] != 'star':
+        raise ValueError("sequence center and unit star required")
+    return (Spoke(turn, F(), interior), *sorted(
+        Spoke((s.turn + turn) % 1, s.radius, s.interior) for s in satellites))
+
+
+def separate(frame):
+    """Recover the origin and local star by radii and relative rotation."""
+    if type(frame) is not tuple or not frame:
+        raise ValueError("invalid centered frame")
+    for s in frame:
+        if (type(s) is not Spoke or type(s.turn) is not F or not 0 <= s.turn < 1
+                or type(s.radius) is not F or type(s.interior) is not tuple):
+            raise ValueError("invalid spoke")
+    centers = [s for s in frame if not s.radius]
+    if len(centers) != 1:
+        raise ValueError("exactly one center required")
+    origin = centers[0]
+    turn, interior = _bearing(origin.interior)
+    if origin.turn != turn:
+        raise ValueError("center orientation differs")
+    satellites = tuple(sorted(Spoke((s.turn - turn) % 1, s.radius, s.interior)
+                              for s in frame if s.radius))
+    if read(satellites)[0] != 'star':
+        raise ValueError("unit spokes required")
+    return interior, satellites
