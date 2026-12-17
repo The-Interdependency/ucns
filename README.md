@@ -418,3 +418,49 @@ space and time. No shape index or measurements are stored in either operand.
 
 hmmm — Shared local axes are a declared alignment. This does not establish
 a unique global alignment or a continuous boundary for arbitrary frames.
+
+### Shape measurements during comparison
+
+Call `incidence, tree = ucns.shape.inspect(compare(a, b))`. The first result
+is the existing exact local incidence. The second is a disposable tree. A
+leaf holds a chart and its local interior charts. Each comparison overlays
+the two sets of tips in common local coordinates, retaining both copies of
+any repeated point. At higher levels each side supplies its constituent
+charts with multiplicity. This alignment measures the operands on the
+comparison spokes, without bending one frame to fit the other.
+
+- A plane tip is (r cos(2πt), r sin(2πt)). Append the independent normal
+  components by path. Centered stars use their own origin and retain
+  their center interior separately. The overlay reports chords and angles
+  in upper triangular pair order, centroid, balance (centroid norm), affine
+  rank, rank / ambient dimension, singular spectrum and principal angles.
+- Volume is the (n−1)-simplex content of n tips, zero for dependent tips
+  and undefined for one point. Density counts tips per positive simplex
+  content. Log volume remains available for small nondegenerate simplices.
+  This is not a convex hull estimator.
+- Only a sequence supplies a walk. Measure its open length, discrete bends
+  and unsigned dihedrals in radians. Closing last to first also yields a
+  perimeter, signed planar area and projected winding (undefined on an
+  antipodal edge). Forward turns use positive modulo-one increments from
+  zero. Extra revolutions and backtracking absent from the input cannot
+  be recovered. Projected transverse crossings report the full spatial gap.
+  Corresponding equal-length walks have centered Gram residuals before
+  and after scale normalization. Stars have no invented traversal.
+- Plane rotations and reflection parameters act as t → ±t+d, preserving
+  radial multiplicity. Sector handedness is the sign of the planar cross
+  product. A sector joins successive sequence rays or a pair of star rays
+  in each direction. Exact scale-free shape uses radius ratio, relative
+  turn and the three normal Gram entries after dividing each vector by
+  its own radius. Matching the starting radius too gives congruence.
+  Mirror reverses the relative turn. Motif intersections count repeated
+  sectors across depths. Common radial segments carry a separate full
+  normal-slope agreement flag.
+- SVD, Euclidean distances, areas, angles and crossings are floating-point
+  diagnostics. Undefined angles use NaN. Near-degenerate configurations
+  can lose rank or alter crossing counts. Only rational incidence, sectors,
+  radial intervals and planar symmetries drive exact decisions.
+  All-pairs measurements need quadratic storage and dense SVD may be cubic.
+
+hmmm — These are discrete measurements under a local alignment. Continuous
+curvature, unrecorded motion and a global boundary do not follow from a set
+of spokes.
