@@ -633,3 +633,30 @@ all-axis Sweep remains available.
 
 hmmm — Grouping preserves addition of directed angles. Grouping can
 change radii, transverse mass and the comparisons themselves.
+
+### Non-time harmonics on SPACE charts
+
+The opt-in native_sweep.HarmonicSweep inherits SpaceSweep placements,
+heat and SPACE-axis transverse second moments. Each chart sums complex
+waves before any support decision. For local bearing t in turns, joint
+offset o, radius r and transported octave offset d, the phase in turns is
+
+    n (t - o) + k (log2(r) - d) / 4
+
+Here d is log2 of the focus radius divided by the candidate exit radius
+(1/2), zero at comparison, with one more octave from sequence exit to
+unit satellite. The centered origin supplies an interior, never log2(0).
+The four-octave period is an experimental choice. A whole cycle per
+octave aliases every dyadic halving. Negating k uses the reciprocal ratio.
+There is no time coordinate.
+
+paths returns common positive widths in turns for (n,k) = (1,1),
+(1,-1), (1,0), (0,1) and unit copies of (1,1), respectively. Each field
+has positive projection on a semicircle around its resultant. The
+largest circular gap between resultants minus half a turn gives their
+common width when positive. Relative amplitude at or below 1e-12 or
+common width at or below 1e-12 turns gives no support. This floating
+experiment changes neither exact placements nor earlier sweep modes.
+
+hmmm — Four octaves repeats the phase. Ordinal radii still affect mass,
+so equal phase alone does not establish equivalent geometry.

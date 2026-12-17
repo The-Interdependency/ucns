@@ -5,8 +5,8 @@
 #   module_kind: engine
 #   summary: Construct axial orbit profiles and intersect their open angular cells.
 #   owner: UCNS
-#   public_surface: orbits, Sweep, SpaceSweep
-#   internal_surface: _walk, _layers, _profile, _interference, _cells, _intersection, _angles, _space_cells, _carry
+#   public_surface: orbits, Sweep, SpaceSweep, HarmonicSweep
+#   internal_surface: _walk, _layers, _profile, _interference, _cells, _intersection, _angles, _space_cells, _carry, _octaves, _waves, _width
 #   tests: hmmm
 #   rollout: explicit import
 #   rollback: omit native sweep
@@ -23,7 +23,7 @@
 # === END CONTRACTS ===
 from fractions import Fraction as F
 from functools import lru_cache
-from math import cos, sin, tau
+from math import cos, sin, tau, atan2, log2, isfinite
 
 import numpy as np
 
@@ -307,9 +307,66 @@ class SpaceSweep(Sweep):
         # The definition is a satellite. Its parent adds the center exit.
         tip = self._place(chart, extra, self.size)
         charts.append(([*self.fixed, tip], offset + tip[0] - chart[-1].turn))
+        return self._widths(charts, window, whole)
+
+    def _widths(self, charts, window, whole):
         support = [[(F(), F(1))] for _ in range(3)]
         for rows, offset in charts:
             full, cold = _space_cells(rows)
             for i, lane in enumerate((_carry(full, -offset), _carry(cold, -offset), full)):
                 support[i] = _intersection(support[i], lane)
         return tuple(sum((b-a for a, b in lane), F()) for lane in support)
+
+
+@lru_cache(maxsize=8192)
+def _octaves(radius):
+    if radius <= 0:
+        raise ValueError('phase requires positive radius')
+    return log2(radius.numerator) - log2(radius.denominator)
+
+
+def _waves(rows, offset, depth):
+    """Pull the local first harmonic back to the common candidate frame."""
+    p, starts, heat, _, _ = _profile(rows, F(), axial=True)
+    a, b = starts[:, 1:], p[:, 1:]
+    mass = ((a*a + a*b).sum(1) + (b*b).sum(1) *
+            np.array([1 + row[-1] for row in rows])) / 3
+    turns = np.array([float(t) for t, *_ in rows]) - float(offset)
+    scale = (np.array([_octaves(row[1]) for row in rows]) - depth) / 4
+    hot = mass * heat
+    phases = np.stack((turns+scale, turns-scale, turns, scale, turns+scale))
+    weights = np.stack((hot, hot, hot, hot, mass))
+    return (weights * np.exp(1j * tau * phases)).sum(1), weights.sum(1)
+
+
+def _width(lane):
+    # Intersection of positive cosine semicircles on the unit circle.
+    angles = []
+    for z, total in lane:
+        if not isfinite(total) or not isfinite(abs(z)):
+            raise ValueError('nonfinite harmonic field')
+        if abs(z) <= 1e-12 * total:
+            return 0.0
+        angles.append(atan2(z.imag, z.real) / tau)
+    angles.sort()
+    gap = max(b-a for a, b in zip(angles, angles[1:] + [angles[0]+1]))
+    return gap - 0.5 if gap > 0.5 + 1e-12 else 0.0
+
+
+# === CONTRACTS ===
+# id: spatial_harmonic_support
+# given: attached SPACE charts with positive ordinal radii
+# then: interfere before intersecting positive directional supports
+# === END CONTRACTS ===
+class HarmonicSweep(SpaceSweep):
+    """Angular, signed quarter-turn per octave, and heat controls."""
+
+    def _widths(self, charts, window, whole):
+        # Candidate exit at 1/2 becomes the focus spoke in each sequence.
+        # The whole exit at 1/2 in turn becomes a unit star satellite.
+        w, h = (1 + index - len(parts) for parts, index, *_ in (window, whole))
+        depths = [0] * (len(charts)-3) + [w, h, h+1]
+        fields = [_waves(rows, offset, depth)
+                  for (rows, offset), depth in zip(charts, depths, strict=True)]
+        return tuple(_width(zip(z, total, strict=True))
+                     for z, total in zip(*(np.stack(x).T for x in zip(*fields)), strict=True))
