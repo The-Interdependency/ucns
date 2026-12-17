@@ -374,7 +374,7 @@ own interior. Its spokes rotate by the center's exit turn. `separate`
 recovers that interior at zero radius and undoes the rotation of the unit
 spokes. The radius of the origin never scales its local contents.
 
-### Normal transport across closures (candidate, second grid format)
+### Normal transport across closures (candidate, vector grid format)
 
 Each spoke now locates a joint in the orthogonal sum of the local and
 descendant normal spaces. Its planar radius and angle are unchanged.
@@ -386,11 +386,17 @@ a fresh perpendicular subspace. Add both components to the previous joint
 in a sequence, or to the common origin in a star. A center translates all
 its spokes by the same normal vector, without contracting its own interior.
 
-The stored coordinate rise2 is squared height above the common plane.
-Pythagoras gives H' = H + r² (t² + H_child), omitting t² when there is no
-fresh normal. This is exact, independent of basis numbering, and lossy.
-Use normal_vectors for explicit local coordinates after separating a center.
-The inverse rejects incompatible heights even when all exit angles agree.
-Four-field legacy disk rows require reconstruction by their consumer.
-Retaining the joint while hiding the child retains information about that
-child. A free omission with no measured joint cannot supply that information.
+Each joint carries its full ordered tuple of (axis path, exact component).
+A child path acquires the occurrence index as a prefix. Paths of length one
+denote local directions. Zero components retain their axes. Independent
+satellites each use their own local chart. A centered chart reserves prefix
+-1 for the common origin. Use normal_vectors for explicit coordinates in a
+shared basis, in radius order (input order for tied radii). The inverse
+checks every coordinate, including the center shared by all satellites.
+The rise2 property measures squared height only. Equal heights no longer
+authorize a substitution. Earlier formats require consumer reconstruction.
+
+Retaining an attachment while removing the interior preserves information
+from that interior. In a flat sequence the normal coordinates and known
+dyadic radii recover all turns after the first. The exit fixes the first
+modulo one turn. This is reconstruction, not evidence of semantic prediction.
