@@ -354,3 +354,17 @@ Use the builders with the original operands. The byte replay functions and
 seed receipt writers have been removed. Compare native fields directly.
 A successor still requires a valid expanded edge. A visible endpoint alone
 cannot supply its lost winding or frame.
+
+### Perpendicular grids and dependent stars
+
+[normal_grid](src/ucns/normal_grid.py) is an opt-in candidate. In the SPACE
+plane a local turn t selects the foot (cos 2πt, sin 2πt). Each subsequent
+normal is the affine line foot + λeᵢ, with eᵢ a fresh orthogonal coordinate.
+The first occurrence uses the plane itself. A sequence of n participants
+therefore uses n+1 local coordinates. Its cumulative headings preserve the
+local turns by differencing in increasing radius order. A closed sequence
+contributes its exit heading, retaining the complete child frame.
+A simultaneous star has no first spoke. It uses unit radii and n independent
+normals over the shared plane. Normal numbering is a choice of basis.
+Equal bearings keep their multiplicity. Stars have no inferred exit.
+The sparse axes are derived from the frame. They add no evidence of order.
