@@ -373,3 +373,24 @@ Use `centered(sequence_frame, star_frame)` for a star whose origin has its
 own interior. Its spokes rotate by the center's exit turn. `separate`
 recovers that interior at zero radius and undoes the rotation of the unit
 spokes. The radius of the origin never scales its local contents.
+
+### Normal transport across closures (candidate, second grid format)
+
+Each spoke now locates a joint in the orthogonal sum of the local and
+descendant normal spaces. Its planar radius and angle are unchanged.
+Use the native origin-line convention v = foot + t u, with unit normal u
+and local turn t in [0,1). At radius r the normal component is r t u.
+The first sequential participant has no fresh normal. Its descendants
+still contribute. Scale the entire child's terminal normal vector by r in
+a fresh perpendicular subspace. Add both components to the previous joint
+in a sequence, or to the common origin in a star. A center translates all
+its spokes by the same normal vector, without contracting its own interior.
+
+The stored coordinate rise2 is squared height above the common plane.
+Pythagoras gives H' = H + r² (t² + H_child), omitting t² when there is no
+fresh normal. This is exact, independent of basis numbering, and lossy.
+Use normal_vectors for explicit local coordinates after separating a center.
+The inverse rejects incompatible heights even when all exit angles agree.
+Four-field legacy disk rows require reconstruction by their consumer.
+Retaining the joint while hiding the child retains information about that
+child. A free omission with no measured joint cannot supply that information.
