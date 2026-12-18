@@ -7,6 +7,18 @@ by the incoming heading only. Preserve multiplicity and depth.
 """
 # === MODULE_BUILD ===
 # id: ucns_ray_incidence
+# module_name: ray_incidence
+# owner: UCNS
+# summary: Register recursive polar rays and measure forward incidence
+# internal_surface: visit
+# tests: none
+# auth_boundary: none
+# network_boundary: none
+# storage_boundary: none
+# user_data_boundary: none
+# admin_only: false
+# rollout: explicit import
+# rollback: remove candidate module
 # module_kind: geometry
 # public_surface: rays, incidence
 # === END MODULE_BUILD ===
