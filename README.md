@@ -660,3 +660,40 @@ experiment changes neither exact placements nor earlier sweep modes.
 
 hmmm — Four octaves repeats the phase. Ordinal radii still affect mass,
 so equal phase alone does not establish equivalent geometry.
+
+### Perspective and simultaneous spin
+
+PerspectiveSweep is an opt-in hypothesis. The examined gonol supplies
+its exit bearing and radius at every attachment. In that moving frame
+each spoke contributes its heated SPACE transverse moment times
+
+    exp(2πi [(t - t_focus) + u log2(r / r_focus)])
+
+where u sweeps one turn without a time coordinate. The exit is at 1/2
+in comparison charts, at its occurrence radius in each sequence, and
+carried from the whole to its unit star satellite. The nested comparison
+uses the same local reference as its parent. Each joint adds angular
+offset and integer octave depth. Equal radii co-rotate. A common spin
+added to every spoke and the observer cancels. Absolute speed is
+unobservable. One relative winding per octave is a proposed law.
+
+Every chart sums its complex waves at the same u. A direction survives
+when each chart's real projection onto the observer is above 1e-12
+of its total mass. Zero mass admits nothing. paths returns five sampled
+fractions in order
+
+1. Candidate exit as observer.
+2. Whole sequence exit as observer, transporting its angle and scale.
+3. Locked relative motion at u = 0, giving zero or one.
+4. Candidate observer with one copy per occurrence.
+5. Candidate observer on every other sample.
+
+The inverse Fourier transform uses at least 256 samples and at least
+eight times one plus the highest absolute relative order in either
+view. The grid includes zero and excludes the duplicate endpoint.
+The field has integer orders because the native radii are powers of two.
+Measured fractions are numerical. Sampling can miss a narrow overlap.
+
+hmmm — Relative phase acts on the existing native SPACE moments.
+This does not rebuild the transverse mass during each phase, establish
+an absolute spin law or determine the motion of unrepresented interiors.
