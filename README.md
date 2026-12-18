@@ -697,3 +697,51 @@ Measured fractions are numerical. Sampling can miss a narrow overlap.
 hmmm — Relative phase acts on the existing native SPACE moments.
 This does not rebuild the transverse mass during each phase, establish
 an absolute spin law or determine the motion of unrepresented interiors.
+
+### Independent SPACE rotations in nested frames
+
+NestedSweep samples configurations of the actual occurrence tree. Each
+frame has a local rotation about its SPACE line. A leaf has its own
+rotation too. Ancestor rotations multiply down the path, so rotating a
+whole carries every interior with it. The candidate observer follows
+the chosen word at its definition attachment. The definition observer
+follows the enclosing exit. Their complex conjugates remove common
+ancestor rotation from directional projection. Neither reference
+specifies a velocity.
+
+For a native point keep the SPACE coordinate fixed, rotate its signed
+transverse component r sin(2πt) in a transverse plane and preserve the
+remaining normal coordinates. Consecutive points share a prefix of
+normal axes. Their dot product in those axes is the previous squared
+normal length. The transverse dot product depends on the two moving
+endpoints. Recompute the integral of squared transverse distance on the
+segment and its origin spoke in every configuration. Rigid common
+rotation preserves this integral. Different child rotations can change it.
+
+Each local moment contributes a complex wave at native bearing carried
+by the corresponding rotor. A sequence adds rotated child fields with
+the squared attachment radius and the child's exit aligned to its
+parent spoke. A centered star carries the center interior and every
+unit satellite. The window shares definition occurrences. The window,
+comparison and two-sided inner comparison each add a joint on their
+own branch. Comparison fields superpose their operands at unit scale.
+The coupled option fixes only those three extra joints to identity.
+
+The reference implementation uses 128 pseudorandom product-uniform
+configurations with seed 1729, plus a separate all-identity control.
+Slot paths reproduce the same draws across candidate replacements.
+The configuration index is not a time variable. There is no ordering
+law, harmonic order, octave frequency or assigned winding speed.
+All chart projections must be positive at the same configuration,
+with a directional tolerance of 1e-12 times each resultant magnitude.
+The five outputs are candidate, definition, all joints locked, unit
+heat and candidate on alternating draws. The constructor takes a
+counts callback returning one nonnegative integer per spoke. Sibling
+and center heat enter at the star. Callers must supply intact native
+sequence frames with uniform nesting at each level, and comparison
+operands at the outer endpoints of the local window.
+
+hmmm — Independence and uniform measure are experimental choices.
+A sampled fraction estimates configuration volume. Zero observed
+support does not establish impossible support. Relative motion without
+a specified path does not determine an elapsed-time trajectory.
