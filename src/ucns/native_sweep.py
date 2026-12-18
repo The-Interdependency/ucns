@@ -5,8 +5,8 @@
 #   module_kind: engine
 #   summary: Construct axial orbit profiles and intersect their open angular cells.
 #   owner: UCNS
-#   public_surface: orbits, Sweep, SpaceSweep, HarmonicSweep
-#   internal_surface: _walk, _layers, _profile, _interference, _cells, _intersection, _angles, _space_cells, _carry, _octaves, _waves, _width
+#   public_surface: orbits, Sweep, SpaceSweep, HarmonicSweep, PerspectiveSweep
+#   internal_surface: _walk, _layers, _profile, _interference, _cells, _intersection, _angles, _space_cells, _carry, _octaves, _waves, _width, _spin_coefficients
 #   tests: hmmm
 #   rollout: explicit import
 #   rollback: omit native sweep
@@ -370,3 +370,54 @@ class HarmonicSweep(SpaceSweep):
                   for (rows, offset), depth in zip(charts, depths, strict=True)]
         return tuple(_width(zip(z, total, strict=True))
                      for z, total in zip(*(np.stack(x).T for x in zip(*fields)), strict=True))
+
+
+def _spin_coefficients(rows, origin, depth):
+    """Transport each wave into the examined exit frame before summing."""
+    p, starts, heat, _, _ = _profile(rows, F(), axial=True)
+    a, b = starts[:, 1:], p[:, 1:]
+    mass = ((a*a + a*b).sum(1) + (b*b).sum(1) *
+            np.array([1 + row[-1] for row in rows])) / 3
+    orders = []
+    for _, radius, *_ in rows:
+        if radius <= 0 or radius.numerator != 1 or radius.denominator.bit_count() != 1:
+            raise ValueError('positive ordinal dyadic radius required')
+        orders.append(1 - radius.denominator.bit_length() - depth)
+    phases = np.array([float((t-origin) % 1) for t, *_ in rows])
+    weights = np.stack((mass * heat, mass))
+    if not np.isfinite(weights).all():
+        raise ValueError('nonfinite spin weights')
+    return np.array(orders), weights * np.exp(1j * tau * phases), weights.sum(1)
+
+
+# === CONTRACTS ===
+# id: perspective_spin
+# given: attached SPACE charts and the examined sequence occurrence
+# then: intersect simultaneous directional support in two moving frames
+# === END CONTRACTS ===
+class PerspectiveSweep(SpaceSweep):
+    """Sample one relative turn in candidate and enclosing exit frames."""
+
+    def _widths(self, charts, window, whole):
+        focus = whole[0][whole[1]][-1]
+        w, h = (1 + index - len(parts) for parts, index, *_ in (window, whole))
+        depths = [0] * (len(charts)-3) + [w, h, h+1]
+        fields = [_spin_coefficients(rows, offset + focus.turn, depth-1)
+                  for (rows, offset), depth in zip(charts, depths, strict=True)]
+        # In the whole chart the final spoke is the enclosing exit.
+        order, rows = -h, charts[-2][0]
+        turn = rows[-1][0] - rows[whole[1]][0]
+        degree = max(max(abs(k).max(), abs(k-order).max()) for k, _, _ in fields)
+        samples = max(256, 8 * (int(degree)+1))
+        observer = np.exp(-1j*tau*(float(turn) + order*np.arange(samples)/samples))
+        live = np.ones((3, samples), dtype=bool)
+        for k, waves, totals in fields:
+            bins = np.zeros((2, samples), complex)
+            for lane in range(2):
+                np.add.at(bins[lane], k % samples, waves[lane])
+            hot, cold = np.fft.ifft(bins, axis=1, norm='forward')
+            live[0] &= hot.real > 1e-12 * totals[0]
+            live[1] &= (hot * observer).real > 1e-12 * totals[0]
+            live[2] &= cold.real > 1e-12 * totals[1]
+        return (float(live[0].mean()), float(live[1].mean()), float(live[0, 0]),
+                float(live[2].mean()), float(live[0, ::2].mean()))
