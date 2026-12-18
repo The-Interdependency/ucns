@@ -5,7 +5,7 @@
 #   module_kind: engine
 #   summary: Construct axial orbit profiles and intersect their open angular cells.
 #   owner: UCNS
-#   public_surface: orbits, Sweep, SpaceSweep, HarmonicSweep, PerspectiveSweep
+#   public_surface: orbits, Sweep, SpaceSweep, HarmonicSweep, PerspectiveSweep, NestedSweep
 #   internal_surface: _walk, _layers, _profile, _interference, _cells, _intersection, _angles, _space_cells, _carry, _octaves, _waves, _width, _spin_coefficients
 #   tests: hmmm
 #   rollout: explicit import
@@ -421,3 +421,146 @@ class PerspectiveSweep(SpaceSweep):
             live[2] &= cold.real > 1e-12 * totals[1]
         return (float(live[0].mean()), float(live[1].mean()), float(live[0, 0]),
                 float(live[2].mean()), float(live[0, ::2].mean()))
+
+
+# === CONTRACTS ===
+# id: nested_rotors
+# given: native ordered interiors, attached heat and a centered star
+# then: compose independent SPACE rotations before measuring support
+# === END CONTRACTS ===
+class NestedSweep(Sweep):
+    """Simultaneous configurations, with no phase trajectory or winding law."""
+
+    def __init__(self, center, siblings, counts, *, samples=128, seed=1729,
+                 coupled=False):
+        super().__init__(center, siblings)
+        if samples < 2 or samples % 2:
+            raise ValueError('positive even sample count required')
+        if any(type(h) is not int or h < 0 for _, h in (center, *siblings)):
+            raise ValueError('invalid center or satellite heat')
+        self.counts = counts
+        self.samples = samples
+        self.seed = seed
+        self.cache = {}
+        self.root = self._rotor((0,))
+        self.parent = self._rotor((4,))
+        self.window, self.comparison, self.inner = (
+            (1, 1, 1) if coupled else tuple(self._rotor((i,)) for i in (5, 6, 7)))
+        self.anchor, self.base = self._frame(self.origin, (1,))
+        self.base = self.base.copy()
+        self.base[0] *= 1 + center[1]
+        for i, (frame, heat) in enumerate(siblings):
+            self.base += self._branch(frame, heat, i)
+
+    def _rotor(self, path):
+        # Slot keyed draws keep shared occurrences aligned across alternatives.
+        rng = np.random.default_rng(np.random.SeedSequence(self.seed, spawn_key=path))
+        return np.exp(1j*tau*np.r_[0., rng.random(self.samples)])
+
+    @staticmethod
+    def _moment(frame, spins, heat, lower):
+        """Rotate each transverse y into an extra orthogonal coordinate.
+
+        Normal-grid prefix coordinates are common to consecutive points.
+        Their dot product is the earlier squared norm. New normal axes
+        are disjoint. Only the transverse plane needs an explicit rotation.
+        """
+        turns = np.array([complex(*_angles(s.turn)) for s in frame])
+        radii = np.array([float(s.radius) for s in frame])
+        rise = np.array([float(s.rise2) for s in frame])
+        y = np.array([0. if s.turn % 1 == F(1, 2) else z.imag
+                      for s, z in zip(frame, turns, strict=True)])
+        tips = (radii*y)[:, None] * spins
+        norm = rise + (radii*y)**2
+        mass = np.broadcast_to(norm[:, None], spins.shape).copy()
+        mass[1:] += (norm[:-1] + rise[:-1] + norm[1:])[:, None]
+        mass[1:] += (tips[:-1].conj()*tips[1:]).real
+        waves = mass * turns[:, None] * spins / 3
+        weights = np.asarray(heat)
+        if len(weights) != len(frame) or any(type(x) is not int or x < 0 for x in heat):
+            raise ValueError('invalid occurrence heat')
+        fields = np.stack(((waves*(1+weights[:, None])).sum(0), waves.sum(0)))
+        if lower:
+            # Restore each child's local exit to its parent heading.
+            for s, r, child in zip(frame, radii, lower, strict=True):
+                fields += r*r*complex(*_angles(s.turn-s.interior[-1].turn))*child
+        return fields
+
+    def _frame(self, frame, path):
+        key = path, frame
+        if key not in self.cache:
+            rotor = self._rotor(path)
+            if any(bool(s.interior) != bool(frame[0].interior) for s in frame):
+                raise ValueError('mixed interior levels in spin frame')
+            children = [self._frame(s.interior, (*path, i)) if s.interior
+                        else (self._rotor((*path, i)), None) for i, s in enumerate(frame)]
+            spins = np.stack([x[0] for x in children])
+            values = [x[1] for x in children] if frame[0].interior else []
+            field = self._moment(frame, spins, self.counts(frame), values)
+            self.cache[key] = rotor, rotor*field
+        return self.cache[key]
+
+    def _satellite(self, tip, rotor, field, exit_turn):
+        t, r, vector, heat, _ = tip
+        y = 0. if t % 1 == F(1, 2) else _angles(t)[1]
+        mass = (float(r)**2*y*y + float(sum(v*v for _, v in vector))) / 3
+        wave = mass * complex(*_angles(t)) * rotor
+        return np.stack(((1+heat)*wave, wave)) + complex(*_angles(t-exit_turn))*field
+
+    def _branch(self, frame, heat, i):
+        rotor, field = self._frame(frame, (2, i))
+        return self._satellite(self._place(frame, heat, i), self.anchor*rotor,
+                               self.anchor*field, frame[-1].turn)
+
+    def _support(self, candidate, neighbors, local_heat, window, whole):
+        # Both charts refer to the same occurrence slots in the definition.
+        parts, focus, _, extra = whole
+        children = [self._frame(p, (3, i)) for i, p in enumerate(parts)]
+        parent = self.parent
+        joint = self.root*self.anchor*parent*complex(*_angles(self.origin[-1].turn))
+        fields = []
+        for level, (pieces, index, heat, span) in enumerate((window, whole)):
+            chart = sequence(pieces)
+            start = focus-index
+            subset = children[start:start+len(pieces)]
+            body = self._moment(chart, np.stack([x[0] for x in subset]),
+                                (*heat[:-1], heat[-1]+span), [x[1] for x in subset])
+            if level == 0:
+                local_turn = chart[index].turn
+                local = body
+        offset = chart[focus].turn-local_turn
+        fields.append(joint*self.window*complex(*_angles(offset))*local)
+        fields.append(joint*body)
+        tip = self._place(chart, extra, self.size)
+        fields.append(self.root*(self.base + self._satellite(
+            tip, self.anchor*parent, self.anchor*parent*body, chart[-1].turn)))
+        # Outer endpoints include all intervening structure in the window.
+        lo = focus-window[1]
+        hi = lo+len(window[0])-1
+        slots = [i for i in (lo, hi) if i != focus]
+        if tuple(parts[i] for i in slots) != neighbors:
+            raise ValueError('nested comparison requires window endpoints')
+        if tuple(self.counts(x) for x in (candidate, *neighbors)) != local_heat:
+            raise ValueError('detached local heat')
+        adjacent = [children[i][1] for i in slots]
+        align = joint*complex(*_angles(chart[focus].turn-candidate[-1].turn))
+        align = align*self.window*self.comparison
+        other = sum(adjacent)
+        if len(adjacent) == 2:
+            other = self.inner*other
+            fields.append(align*other)
+        fields.append(align*(children[focus][1]+other))
+        observer = joint*children[focus][0]*complex(*_angles(chart[focus].turn))
+        enclosing = joint*complex(*_angles(chart[-1].turn))
+        data = np.stack(fields)
+        if not np.isfinite(data).all():
+            raise ValueError('nonfinite nested field')
+
+        def support(axis, lane):
+            values = data[:, lane]
+            return ((values*axis.conj()).real > 1e-12*np.abs(values)).all(0)
+
+        hot = support(observer, 0)
+        return (float(hot[1:].mean()), float(support(enclosing, 0)[1:].mean()),
+                float(hot[0]), float(support(observer, 1)[1:].mean()),
+                float(hot[1::2].mean()))
