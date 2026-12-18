@@ -20,7 +20,7 @@ by the incoming heading only. Preserve multiplicity and depth.
 # rollout: explicit import
 # rollback: remove candidate module
 # module_kind: geometry
-# public_surface: rays, incidence
+# public_surface: rays, incidence, rotated_polar_rays, moving_incidence
 # === END MODULE_BUILD ===
 # === CONTRACTS ===
 # id: registered_forward_rays
@@ -59,3 +59,33 @@ def incidence(direction, marks, tolerance):
         elif min(delta, 1 - delta) <= tolerance:
             near += 1
     return exact, near
+
+
+def rotated_polar_rays(x, y, rotor):
+    """Unit polar rays after SPACE-axis rotation into the transverse plane.
+
+    SPACE is the fixed x axis: (x,y) -> (x,y cos(phi),y sin(phi)).
+    These remain polar projections, not affine normal vectors.
+    """
+    import numpy as np
+    a, b, c = np.broadcast_arrays(x, y * rotor.real, y * rotor.imag)
+    return np.stack((a, b, c), axis=-1)
+
+
+def moving_incidence(directions, axis, tolerance):
+    """Numerical coincidence and forward near cone of moving polar rays.
+
+    Uses the actual rotated unit ray coordinates, not complex wave phases.
+    Exact rational coincidence in a locked chart remains available via
+    incidence(). No heat or lexical evidence enters this observation.
+    """
+    import numpy as np
+
+    if not 0 <= tolerance < Fraction(1, 4):
+        raise ValueError('near cone must stay in the forward half-plane')
+    distance = np.linalg.norm(directions-axis, axis=-1)
+    if not np.isfinite(distance).all():
+        raise ValueError('nonfinite moving ray')
+    coincident = distance <= 1e-12
+    near = (~coincident) & (distance <= 2*np.sin(float(tolerance)*np.pi)+1e-12)
+    return coincident, near
