@@ -5,7 +5,7 @@
 #   module_kind: engine
 #   summary: Construct axial orbit profiles and intersect their open angular cells.
 #   owner: UCNS
-#   public_surface: orbits, Sweep, SpaceSweep, HarmonicSweep, PerspectiveSweep, NestedSweep
+#   public_surface: orbits, Sweep, SpaceSweep, HarmonicSweep, PerspectiveSweep, NestedSweep, ComplexSweep
 #   internal_surface: _walk, _layers, _profile, _interference, _cells, _intersection, _angles, _space_cells, _carry, _octaves, _waves, _width, _spin_coefficients
 #   tests: hmmm
 #   rollout: explicit import
@@ -458,7 +458,7 @@ class NestedSweep(Sweep):
         return np.exp(1j*tau*np.r_[0., rng.random(self.samples)])
 
     @staticmethod
-    def _moment(frame, spins, heat, lower):
+    def _moment_components(frame, spins, heat):
         """Rotate each transverse y into an extra orthogonal coordinate.
 
         Normal-grid prefix coordinates are common to consecutive points.
@@ -479,6 +479,10 @@ class NestedSweep(Sweep):
         weights = np.asarray(heat)
         if len(weights) != len(frame) or any(type(x) is not int or x < 0 for x in heat):
             raise ValueError('invalid occurrence heat')
+        return radii, waves, weights, turns.real, y
+
+    def _moment(self, frame, spins, heat, lower):
+        radii, waves, weights, _, _ = self._moment_components(frame, spins, heat)
         fields = np.stack(((waves*(1+weights[:, None])).sum(0), waves.sum(0)))
         if lower:
             # Restore each child's local exit to its parent heading.
@@ -556,6 +560,9 @@ class NestedSweep(Sweep):
         if not np.isfinite(data).all():
             raise ValueError('nonfinite nested field')
 
+        return self._measure(data, observer, enclosing)
+
+    def _measure(self, data, observer, enclosing):
         def support(axis, lane):
             values = data[:, lane]
             return ((values*axis.conj()).real > 1e-12*np.abs(values)).all(0)
@@ -564,3 +571,108 @@ class NestedSweep(Sweep):
         return (float(hot[1:].mean()), float(support(enclosing, 0)[1:].mean()),
                 float(hot[0]), float(support(observer, 1)[1:].mean()),
                 float(hot[1::2].mean()))
+
+
+# === CONTRACTS ===
+# id: coherent_nested_fields
+# given: matched recursive occurrences, angles and observer-relative complex fields
+# then: sum amplitudes across three carriers before testing directional support
+# === END CONTRACTS ===
+class ComplexSweep(NestedSweep):
+    """Matched native SPACE fields, retaining both quadratures and log-scale lanes.
+
+    The three scale lanes use the existing non-time harmonic candidate:
+    zero phase, +1/4 turn per dyadic octave, and its reciprocal. The latter
+    two interfere at equal gain in the signed-scale lane, not as votes.
+    Two additional complex channels retain only locally incident and near
+    ray contributions, using the native exit direction at each frame. They
+    are geometric controls and do not gate the full signed field.
+    No new winding speed or semantic weighting is imposed.
+    """
+
+    def __init__(self, center, siblings, counts, *, ray_tolerance, **kwargs):
+        if not 0 <= ray_tolerance < F(1, 4):
+            raise ValueError('invalid forward ray cone')
+        self.ray_tolerance = ray_tolerance
+        super().__init__(center, siblings, counts, **kwargs)
+
+    @staticmethod
+    def _log_phase(radius):
+        if radius <= 0 or radius.numerator != 1 or radius.denominator.bit_count() != 1:
+            raise ValueError('positive ordinal dyadic radius required')
+        octave = 1-radius.denominator.bit_length()
+        z = (1, 1j, -1, -1j)[octave % 4]
+        return np.array([1., z, z.conjugate(), 1., 1.])[:, None]
+
+    def _moment(self, frame, spins, heat, lower):
+        from .ray_incidence import moving_incidence, rotated_polar_rays
+
+        radii, waves, weights, x, y = self._moment_components(frame, spins, heat)
+        directions = rotated_polar_rays(x[:, None], y[:, None], spins)
+        phases = np.stack([self._log_phase(s.radius)[:, 0] for s in frame])
+        phased = waves[:, None, :] * phases[:, :, None]
+        # The local exit is the native examined ray of this recursive frame.
+        # The incident and near wave channels are observations of that geometry,
+        # not external scores or gates on the full signed field.
+        exact, near = moving_incidence(directions, directions[-1], self.ray_tolerance)
+        phased[:, 3] *= exact
+        phased[:, 4] *= near
+        fields = np.stack(((phased*(1+weights[:, None, None])).sum(0), phased.sum(0)))
+        # Scale phase and radius propagate through the same attachment that
+        # transports the child field, not through a post-hoc similarity score.
+        for s, r, child in zip(frame, radii, lower):
+            fields += (r*r*complex(*_angles(s.turn-s.interior[-1].turn))
+                       *self._log_phase(s.radius)*child)
+        return fields
+
+    def _satellite(self, tip, rotor, field, exit_turn):
+        t, r, vector, heat, _ = tip
+        y = 0. if t % 1 == F(1, 2) else _angles(t)[1]
+        mass = (float(r)**2*y*y + float(sum(v*v for _, v in vector))) / 3
+        wave = mass * complex(*_angles(t)) * rotor
+        from .ray_incidence import moving_incidence, rotated_polar_rays
+
+        own = np.stack(((1+heat)*wave, wave))[:, None, :] * self._log_phase(r)
+        center_turn = self.origin[-1].turn
+        cx, cy = _angles(center_turn)
+        if center_turn % 1 == F(1, 2):
+            cy = 0.
+        exact, near = moving_incidence(rotated_polar_rays(_angles(t)[0], y, rotor),
+            rotated_polar_rays(cx, cy, self.anchor), self.ray_tolerance)
+        own[:, 3] *= exact
+        own[:, 4] *= near
+        return own + complex(*_angles(t-exit_turn))*field*self._log_phase(r)
+
+    def _measure(self, data, observer, enclosing):
+        return np.stack((data[:, 0]*observer.conj(), data[:, 0]*enclosing.conj(),
+                         data[:, 1]*observer.conj()))
+
+    @staticmethod
+    def interfere(*fields):
+        """Project only after the three fields have been added.
+
+        The operand shape is (observer/temperature, chart, octave lane,
+        draw). The signed scale lane sums the reciprocal phase pair before
+        support; the zero-scale lane retains the recovered earlier candidate.
+        """
+        if len(fields) != 3 or any(f.shape != fields[0].shape for f in fields):
+            raise ValueError('unmatched nested spin charts')
+        a = np.stack(fields)
+        if not np.isfinite(a).all():
+            raise ValueError('nonfinite superposition')
+        combined = a.sum(0)
+        bound = np.abs(a).sum(0)
+        coherent = (combined.real > 1e-12*bound).all(axis=1)
+        signed = combined[:, :, 1:3].sum(axis=2)
+        signed_bound = bound[:, :, 1:3].sum(axis=2)
+        live = (signed.real > 1e-12*signed_bound).all(1)
+        single = [(f[0, :, 0].real > 1e-12*np.abs(f[0, :, 0])).all(0)
+                  for f in fields]
+        joint = single[0] & single[1] & single[2]
+        return (float(live[0,1:].mean()), float(live[1,1:].mean()),
+                float(live[0,0]), float(live[2,1:].mean()),
+                float(live[0,1::2].mean()),
+                float(coherent[0,0,1:].mean()),
+                float(coherent[0,1,1:].mean()), float(coherent[0,2,1:].mean()),
+                float(coherent[0,3,1:].mean()), float(coherent[0,4,1:].mean()),
+                *(float(x[1:].mean()) for x in (*single, joint)))
