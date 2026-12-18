@@ -5,7 +5,7 @@
 #   module_kind: engine
 #   summary: Inspect exact incidences and numerical diagnostics of comparison overlays
 #   owner: UCNS
-#   public_surface: inspect
+#   public_surface: inspect, local_shape, local_measurements
 #   internal_surface: _leaf, _node, _overlay, _sector, _points
 #   auth_boundary: none
 #   storage_boundary: none
@@ -144,14 +144,15 @@ def _symmetry(rays):
             for sign in (1,-1)}
 
 
-def _leaf(frame, nested=False):
+def _leaf(frame, nested=False, *, recursive=True):
     star = any(s.radius in (0,1) for s in frame)
     ordered = tuple(sorted(frame, key=lambda s:(s.radius, s)))
     vectors = list(normal_vectors(ordered)) if star else [dict(s.vector) for s in ordered]
     base = vectors[0] if not ordered[0].radius else {}
     rays = tuple((s.turn, s.radius, {k:x for k,x in v.items() if k not in base})
                  for s,v in zip(ordered, vectors) if s.radius)
-    children = tuple(_leaf(s.interior, True) for s in ordered if s.interior)
+    children = (tuple(_leaf(s.interior, True) for s in ordered if s.interior)
+                if recursive else ())
     edges = combinations(rays, 2) if star else zip(rays, rays[1:])
     sectors = []
     fixed = set()
@@ -214,3 +215,43 @@ def _node(obj):
 def inspect(gonol):
     """Return exact local incidence and a fresh, disposable measurement tree."""
     return measure(gonol), _node(gonol)
+
+
+def local_shape(frame):
+    """Inspect this chart only, for callers already visiting every occurrence.
+
+    Local rays, sectors, walk and projected symmetry are unchanged. Descendant
+    observations are not recomputed or silently claimed as local results.
+    Full recursive inspection remains the default in inspect and _leaf.
+    """
+    return _leaf(frame, recursive=False)
+
+
+def local_measurements(frame):
+    """Local walk, handedness and projected symmetry without unused Gram work.
+
+    This narrower observation retains the same local values as local_shape.
+    It does not claim sector, motif, cloud or descendant measurements. It is
+    intended for callers that already carry full native geometry separately.
+    """
+    star = any(s.radius in (0, 1) for s in frame)
+    ordered = tuple(sorted(frame, key=lambda s: (s.radius, s)))
+    vectors = list(normal_vectors(ordered)) if star else [dict(s.vector) for s in ordered]
+    base = vectors[0] if not ordered[0].radius else {}
+    rays = tuple((s.turn, s.radius, {k:x for k,x in v.items() if k not in base})
+                 for s,v in zip(ordered, vectors) if s.radius)
+    handedness = []
+    for a, b in (combinations(rays, 2) if star else zip(rays, rays[1:])):
+        angles = ((b[0]-a[0]) % 1, (a[0]-b[0]) % 1) if star else ((b[0]-a[0]) % 1,)
+        handedness.extend((t < F(1,2))-(t > F(1,2)) if t else 0 for t in angles)
+    walk = None
+    if not star:
+        axes = {k:i+2 for i,k in enumerate(sorted({k for _,_,v in rays for k in v}))}
+        walk = _walk(_points(rays, axes))
+        turns = [t for t,_,_ in rays]
+        steps = [(b-a) % 1 for a,b in zip(turns, turns[1:])]
+        walk['forward_turns'] = turns[0]+sum(steps)
+        walk['closed_winding'] = (None if any((b-a) % 1 == F(1,2) for a,b in
+            zip(turns, turns[1:]+turns[:1])) else sum((b-a+F(1,2)) % 1-F(1,2)
+            for a,b in zip(turns, turns[1:]+turns[:1])))
+    return dict(rays=rays, walk=walk, symmetry=_symmetry(rays), handedness=tuple(handedness))

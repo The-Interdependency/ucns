@@ -487,6 +487,8 @@ class NestedSweep(Sweep):
         if lower:
             # Restore each child's local exit to its parent heading.
             for s, r, child in zip(frame, radii, lower, strict=True):
+                if child is None:
+                    continue
                 fields += r*r*complex(*_angles(s.turn-s.interior[-1].turn))*child
         return fields
 
@@ -494,12 +496,10 @@ class NestedSweep(Sweep):
         key = path, frame
         if key not in self.cache:
             rotor = self._rotor(path)
-            if any(bool(s.interior) != bool(frame[0].interior) for s in frame):
-                raise ValueError('mixed interior levels in spin frame')
             children = [self._frame(s.interior, (*path, i)) if s.interior
                         else (self._rotor((*path, i)), None) for i, s in enumerate(frame)]
             spins = np.stack([x[0] for x in children])
-            values = [x[1] for x in children] if frame[0].interior else []
+            values = [x[1] for x in children] if any(s.interior for s in frame) else []
             field = self._moment(frame, spins, self.counts(frame), values)
             self.cache[key] = rotor, rotor*field
         return self.cache[key]
@@ -604,7 +604,7 @@ class ComplexSweep(NestedSweep):
         z = (1, 1j, -1, -1j)[octave % 4]
         return np.array([1., z, z.conjugate(), 1., 1.])[:, None]
 
-    def _moment(self, frame, spins, heat, lower):
+    def _phased_occurrences(self, frame, spins, heat):
         from .ray_incidence import moving_incidence, rotated_polar_rays
 
         radii, waves, weights, x, y = self._moment_components(frame, spins, heat)
@@ -617,10 +617,36 @@ class ComplexSweep(NestedSweep):
         exact, near = moving_incidence(directions, directions[-1], self.ray_tolerance)
         phased[:, 3] *= exact
         phased[:, 4] *= near
+        return radii, phased, weights
+
+    def occurrence_fields(self, frame, spins, heat, lower):
+        """Retain each existing native contribution before its frame sum.
+
+        Shape: (occurrence, hot/cold, octave lane, draw). Each entry contains
+        its local wave and, when present, its corresponding transported child.
+        This exposes the existing construction; it adds no phase or gain law.
+        Summing entries agrees with _moment to floating summation precision.
+        _moment keeps its historical sum-then-child-add order unchanged.
+        """
+        radii, phased, weights = self._phased_occurrences(frame, spins, heat)
+        fields = np.stack((phased*(1+weights[:, None, None]), phased), axis=1)
+        if lower and len(lower) != len(frame):
+            raise ValueError('one lower field per occurrence required')
+        for i, (s, r, child) in enumerate(zip(frame, radii, lower)):
+            if child is None:
+                continue
+            fields[i] += (r*r*complex(*_angles(s.turn-s.interior[-1].turn))
+                          *self._log_phase(s.radius)*child)
+        return fields
+
+    def _moment(self, frame, spins, heat, lower):
+        radii, phased, weights = self._phased_occurrences(frame, spins, heat)
         fields = np.stack(((phased*(1+weights[:, None, None])).sum(0), phased.sum(0)))
         # Scale phase and radius propagate through the same attachment that
         # transports the child field, not through a post-hoc similarity score.
         for s, r, child in zip(frame, radii, lower):
+            if child is None:
+                continue
             fields += (r*r*complex(*_angles(s.turn-s.interior[-1].turn))
                        *self._log_phase(s.radius)*child)
         return fields
