@@ -10,7 +10,7 @@ fields before directional readout. It does not alter historical ComplexSweep.
 # summary: Retain full native packets and couple five channels before projection
 # owner: UCNS
 # public_surface: CHANNELS, PacketCloud, Observer, SpaceJoin, Interference, construct, observer, carry, carry_observer, attach, glue_space, select, combine_channels, interfere
-# internal_surface: _identity, _injective, _angles, _octave, _cloud, _path, _snapshot, _mapped_context, _source_exact, _map_snapshot, _replay, _SpaceInputs
+# internal_surface: _identity, _injective, _angles, _octave, _cloud, _path, _snapshot, _mapped_context, _source_exact, _map_snapshot, _replay, _SpaceInputs, _chart, _construct, _observer, _glue_space
 # tests: none
 # rollout: explicit candidate import; historical ComplexSweep unchanged
 # rollback: omit this candidate
@@ -35,7 +35,8 @@ from math import tau
 import numpy as np
 
 from .native_observables import (
-    AffinePlacement, chart_points, child_placement, _coincident, _readonly,
+    AffinePlacement, chart_points, _coincident, _readonly,
+    _child_placement_from_charts,
 )
 
 CHANNELS = ('zero-scale', 'octave', 'reciprocal', 'exact-ray', 'near-ray')
@@ -54,7 +55,24 @@ def _map_snapshot(placement):
     return replace(placement,matrix=_snapshot(placement.matrix),offset=_snapshot(placement.offset))
 
 
-def _source_exact(frame, paths, references):
+def _chart(frame, cache):
+    """Operation-local reuse of native owner construction, never of heat or paths."""
+    key = ('chart',id(frame))
+    if key not in cache:
+        source = chart_points(frame)
+        # Private cache owns immutable backing storage; no writable public array
+        # can poison a later use. Every top-level replay starts a fresh cache.
+        points = np.frombuffer(source.points.tobytes(),dtype=source.points.dtype).reshape(source.points.shape)
+        origin = np.frombuffer(source.origin.tobytes(),dtype=source.origin.dtype).reshape(source.origin.shape)
+        cache[key] = (frame,replace(source,points=points,origin=origin))
+    retained,result = cache[key]
+    if retained is not frame:
+        raise ValueError('native chart cache source identity differs')
+    return result
+
+
+def _source_exact(frame, paths, references, chart_cache=None):
+    chart_cache = {} if chart_cache is None else chart_cache
     charts = {}
     result = []
     for path, reference in zip(paths, references, strict=True):
@@ -67,7 +85,7 @@ def _source_exact(frame, paths, references):
                 local = tuple(sorted(local,key=lambda s:(s.radius,s)))[i].interior
             ordered = tuple(sorted(local,key=lambda s:(s.radius,s)))
             charts[prefix] = dict(zip((i for i,s in enumerate(ordered) if s.radius),
-                                     chart_points(local).rays,strict=True))
+                                     _chart(local,chart_cache).rays,strict=True))
         rays = charts[prefix]
         result.append(_coincident(rays[path[-1]],rays[reference[-1]]))
     return np.array(result,dtype=bool)
@@ -166,13 +184,13 @@ class PacketCloud:
 
 
 def _cloud(frame, axes, paths, refs, origins, tips, spaces, ref_origins,
-           ref_tips, heat, octaves, exact, tolerance, steps, context, selection=()):
+           ref_tips, heat, octaves, exact, tolerance, steps, context, selection=(), chart_cache=None):
     arrays = [np.array(x, dtype=float, copy=True) for x in
               (origins, tips, spaces, ref_origins, ref_tips)]
     shape = (len(paths), len(axes)+2)
     if any(x.shape != shape for x in arrays):
         raise ValueError('packet arrays must retain every declared native coordinate')
-    exact = _source_exact(frame,paths,refs)
+    exact = _source_exact(frame,paths,refs,chart_cache)
     angles, near = _angles(arrays[1]-arrays[0], arrays[4]-arrays[3], exact, tolerance)
     return PacketCloud(frame, axes, tuple(paths), tuple(refs),
         *(_readonly(x) for x in arrays), tuple(heat), tuple(octaves),
@@ -190,19 +208,23 @@ def construct(frame, *, ray_tolerance=F(), counts=None, references=None):
     Near incidence excludes exact and is measured after full affine transport.
     The reference packet itself participates in the exact subfield.
     """
+    return _construct(frame,ray_tolerance,counts,references,{})
+
+
+def _construct(frame, ray_tolerance, counts, references, chart_cache):
     if not isinstance(ray_tolerance, F) or not 0 <= ray_tolerance < F(1, 4):
         raise ValueError('an exact forward cone in turns is required')
     references = {} if references is None else dict(references)
     if any(type(path) is not tuple or any(type(i) is not int or i < 0 for i in path)
            for path in references):
         raise ValueError('reference keys must be exact native occurrence paths')
-    root = chart_points(frame)
+    root = _chart(frame,chart_cache)
     data = [[] for _ in range(11)]
     used = set()
     captured_counts = []
 
     def visit(local, placement, path, octave):
-        chart = chart_points(local)
+        chart = _chart(local,chart_cache)
         ordered = tuple(sorted(local, key=lambda s:(s.radius,s)))
         active = [i for i,s in enumerate(ordered) if s.radius]
         if path in references:
@@ -231,14 +253,17 @@ def construct(frame, *, ray_tolerance=F(), counts=None, references=None):
                        (*path,index,placement.steps))
                 for column,value in zip(data,row,strict=True): column.append(value)
             if spoke.interior:
-                visit(spoke.interior,placement.compose(child_placement(local,index)),
+                step = _child_placement_from_charts(ordered,index,chart,
+                                                    _chart(spoke.interior,chart_cache))
+                visit(spoke.interior,placement.compose(step),
                       (*path,index),level)
     visit(frame,_identity(root.axes),(),0)
     if used != references.keys():
         raise ValueError('reference path does not identify a retained chart')
     paths,refs,origins,tips,spaces,ro,rt,heat,octaves,exact,steps = data
     cloud = _cloud(frame,root.axes,paths,refs,origins,tips,spaces,ro,rt,
-                  heat,octaves,exact,ray_tolerance,steps,('native-frame',frame))
+                  heat,octaves,exact,ray_tolerance,steps,('native-frame',frame),
+                  chart_cache=chart_cache)
     return replace(cloud,construction=('construct',frame,ray_tolerance,
                    tuple(captured_counts),tuple(references.items())))
 
@@ -256,22 +281,32 @@ class Observer:
     construction: tuple = ()
 
 
-def _path(frame, path):
+def _path(frame, path, chart_cache=None):
     if type(path) is not tuple or any(type(i) is not int or i < 0 for i in path):
         raise ValueError('observer needs an exact native occurrence path')
-    placement = _identity(chart_points(frame).axes)
+    chart_cache = {} if chart_cache is None else chart_cache
+    placement = _identity(_chart(frame,chart_cache).axes)
     local = frame
     for i in path:
-        step = child_placement(local,i)
+        ordered = tuple(sorted(local,key=lambda s:(s.radius,s)))
+        if not 0 <= i < len(ordered) or not ordered[i].interior:
+            raise ValueError('observer path must identify an intact child')
+        child = ordered[i].interior
+        step = _child_placement_from_charts(ordered,i,_chart(local,chart_cache),
+                                           _chart(child,chart_cache))
         placement = placement.compose(step)
-        local = tuple(sorted(local,key=lambda s:(s.radius,s)))[i].interior
+        local = child
     return local,placement
 
 
 def observer(frame, path=(), *, ray=None):
     """Carry actual local SPACE, or an explicitly selected native ray."""
-    local,placement = _path(frame,path)
-    chart = chart_points(local)
+    return _observer(frame,path,ray,{})
+
+
+def _observer(frame, path, ray, chart_cache):
+    local,placement = _path(frame,path,chart_cache)
+    chart = _chart(local,chart_cache)
     direction = np.zeros(len(chart.axes)+2)
     if ray is None:
         direction[0] = 1.
@@ -363,6 +398,10 @@ def glue_space(clouds, observers):
     This explicit candidate assumes a common oriented SPACE line; it does not
     assert semantic correspondence or an existing closed-gonol parent.
     """
+    return _glue_space(clouds,observers,{})
+
+
+def _glue_space(clouds, observers, chart_cache):
     clouds,observers = tuple(clouds),tuple(observers)
     if not clouds or len(clouds) != len(observers):
         raise ValueError('one actual SPACE observer per complete carrier required')
@@ -388,11 +427,22 @@ def glue_space(clouds, observers):
         offset = -matrix@value.origin
         placement = AffinePlacement(cloud.axes,axes,_snapshot(matrix),_snapshot(offset),
                                     (('common-SPACE-isometry',len(placements)),))
-        _injective(placement)
         placements.append(placement)
-        moved.append(replace(carry(cloud,placement),context=context,
+        # This map is constructed here from the validated nonzero SPACE unit:
+        # T.T*T = u*u.T + (I-u*u.T)**2 = I. No arbitrary map or caller-supplied
+        # validation flag enters this path. Public carry retains its Gram guard.
+        # Keep the original dense application association: an algebraically
+        # factored (x-o) projection can change signed rounding at a boundary.
+        result = _cloud(cloud.frame,axes,cloud.paths,cloud.reference_paths,
+            placement.apply(cloud.origins),placement.apply(cloud.tips),placement.directions(cloud.spaces),
+            placement.apply(cloud.reference_origins),placement.apply(cloud.reference_tips),
+            cloud.heat,cloud.octaves,cloud.exact,cloud.tolerance,
+            (*cloud.attachment_steps,placement.steps),context,cloud.selection,chart_cache)
+        moved.append(replace(result,context=context,
                              construction=('space-cloud',inputs,len(moved))))
-        carried.append(replace(carry_observer(value,placement),context=context,
+        carried.append(replace(value,axes=axes,origin=_snapshot(placement.apply(value.origin)),
+                               direction=_snapshot(placement.directions(value.direction)),
+                               attachment_steps=(*value.attachment_steps,placement.steps),context=context,
                                construction=('space-observer',inputs,len(carried))))
         start += n
     first = carried[0]
@@ -437,11 +487,11 @@ def _replay(value, cache):
     if operation == 'construct':
         frame,tolerance,counts,references = args
         count_map = dict(counts)
-        result = construct(frame,ray_tolerance=tolerance,
-                           counts=lambda local,path:count_map[path],references=dict(references))
+        result = _construct(frame,tolerance,lambda local,path:count_map[path],
+                            dict(references),cache)
     elif operation == 'observer':
         frame,path,ray = args
-        result = observer(frame,path,ray=ray)
+        result = _observer(frame,path,ray,cache)
     elif operation == 'carry':
         result = carry(_replay(args[0],cache),args[1])
     elif operation == 'carry-observer':
@@ -454,8 +504,8 @@ def _replay(value, cache):
         inputs = args[0]
         join_key = ('space',id(inputs))
         if join_key not in cache:
-            cache[join_key] = glue_space(tuple(_replay(c,cache) for c in inputs.clouds),
-                                        tuple(_replay(o,cache) for o in inputs.observers))
+            cache[join_key] = _glue_space(tuple(_replay(c,cache) for c in inputs.clouds),
+                                        tuple(_replay(o,cache) for o in inputs.observers),cache)
         join = cache[join_key]
         result = (join.observer if operation == 'space-common' else
                   join.clouds[args[1]] if operation == 'space-cloud' else join.observers[args[1]])

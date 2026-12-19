@@ -104,6 +104,13 @@ cannot establish geometric validity; changing only those tags has no effect.
 Common coordinate transformations of geometry and observer preserve the
 constructed context. Input arrays are snapshotted read-only in retained results.
 
+Native charts are reused only within one construction or replay operation, keyed
+by their retained immutable source frame. Their private cache uses immutable
+byte-backed arrays; it never caches occurrence heat, reference selection or
+observer decisions. Each top-level replay starts a fresh cache. The public
+`child_placement` wrapper keeps its original validation and map law; an internal
+helper avoids rebuilding the same parent chart for each sibling.
+
 ## Whole-context SPACE gluing
 
 The existing closed-gonol constructor cannot place an intact star inside a
@@ -126,6 +133,14 @@ complements are distinct; matching array indices never identify unrelated
 normals. The construction retains source clouds, source observers, complete
 matrices and offsets, coordinate roles, carried clouds and observers, and
 the shared SPACE observer. Exchanging carriers only permutes their own blocks.
+
+The owner need not repeat a general dense injection check on this particular
+map: its isometry follows from the actual unit-SPACE construction. Arbitrary
+public coordinate maps retain their injection checks. The explicit dense
+matrix and its original point/direction evaluation order remain retained.
+Factoring the same real-linear map into projection and residual changes
+floating-point association and can change signed rounding at a boundary;
+that computational shortcut is therefore not used in this profile.
 
 Identifying the oriented SPACE line is an explicit additional candidate
 assumption. It is not inferred semantic correspondence or a uniquely forced

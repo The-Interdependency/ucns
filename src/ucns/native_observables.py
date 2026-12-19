@@ -11,7 +11,7 @@ their own charts; no undeclared whole-body transport is inferred between them.
 # summary: Preserve native normal coordinates in symmetry and affine ray observations
 # owner: UCNS
 # public_surface: NativeChart, RayIncidence, AffineRayDistance, AffinePlacement, chart_points, native_symmetry, frame_ray_incidence, closest_affine_rays, child_placement
-# internal_surface: _readonly, _ray_data, _coincident
+# internal_surface: _readonly, _ray_data, _coincident, _child_placement_from_charts
 # tests: none
 # rollout: explicit native-observable imports; historical polar controls unchanged
 # rollback: omit new observable imports
@@ -299,6 +299,16 @@ def child_placement(frame, index):
     if not spoke.interior:
         raise ValueError('an intact sequence child is required')
     child = chart_points(spoke.interior)
+    return _child_placement_from_charts(ordered,index,parent,child)
+
+
+def _child_placement_from_charts(ordered, index, parent, child):
+    """Construct the same map from charts already built by the native owner.
+
+    Internal construction reuse only. The public wrapper still validates and
+    materializes both source frames; callers cannot supply it prepared charts.
+    """
+    spoke = ordered[index]
     exit_spoke = max(spoke.interior, key=lambda s: s.radius)
     reference = not spoke.radius
     simultaneous = spoke.radius == 1
